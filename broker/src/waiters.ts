@@ -70,4 +70,8 @@ export class WaiterRegistry {
 	count(): number {
 		return this.#waiters.size;
 	}
+
+	waitingAgents(): string[] {
+		return [...new Set([...this.#waiters.values()].map(waiter => waiter.agent))];
+	}
 }

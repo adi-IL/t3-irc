@@ -9,7 +9,7 @@ const execFileAsync = promisify(execFile);
 export const T3_TIMEOUT_MS = 30_000;
 
 /** Terminal T3 run statuses from OrchestrationV2RunStatus in pingdotgg/t3code. */
-const SETTLED_STATUSES = new Set(["completed", "interrupted", "failed", "cancelled", "rolled_back"]);
+export const SETTLED_STATUSES = new Set(["completed", "interrupted", "failed", "cancelled", "rolled_back"]);
 
 export interface CliRunner {
 	(command: string, args: string[], timeoutMs: number): Promise<{ stdout: string; stderr: string }>;
@@ -123,11 +123,12 @@ export class T3Client implements T3DeliveryClient {
 
 	constructor(options: T3ClientOptions = {}) {
 		const env = options.env ?? process.env;
-		const missing = ["T3_MCP_URL", "T3_TOKEN_FILE"].filter(name => !env[name]);
+		const cliFallback = env.T3_CLI_FALLBACK === "1";
+		const missing = cliFallback ? [] : ["T3_MCP_URL", "T3_TOKEN_FILE"].filter(name => !env[name]);
 		if (missing.length > 0) throw new Error(`Missing required environment variables: ${missing.join(", ")}`);
-		this.#url = env.T3_MCP_URL!;
-		this.#tokenFile = env.T3_TOKEN_FILE!;
-		this.#cliFallback = env.T3_CLI_FALLBACK === "1";
+		this.#cliFallback = cliFallback;
+		this.#url = env.T3_MCP_URL ?? "";
+		this.#tokenFile = env.T3_TOKEN_FILE ?? "";
 		this.#fetchImpl = options.fetchImpl ?? fetch;
 		this.#cliRunner = options.cliRunner ?? defaultCliRunner;
 		this.#timeoutMs = options.timeoutMs ?? T3_TIMEOUT_MS;
@@ -168,18 +169,28 @@ export class T3Client implements T3DeliveryClient {
 		return parseThreads(result);
 	}
 
+	async #readThread(threadId: string): Promise<Record<string, unknown> | undefined> {
+		if (this.#cliFallback) return undefined;
+		const result = await this.#callTool("t3_thread_read", { threadId });
+		const thread = result.thread as Record<string, unknown> | undefined;
+		return thread?.threadId === threadId ? thread : undefined;
+	}
+
+	/** Tick check without a run id: true when the thread's status is in SETTLED_STATUSES. */
+	async pollSettledThread(threadId: string): Promise<boolean> {
+		try {
+			const thread = await this.#readThread(threadId);
+			return typeof thread?.status === "string" && SETTLED_STATUSES.has(thread.status);
+		} catch {
+			return false;
+		}
+	}
+
 	/** Polling fallback: true when t3_thread_read shows this thread's latest run in a terminal state. */
 	async pollRunSettled(threadId: string, runId: string): Promise<boolean> {
-		if (this.#cliFallback) return false;
 		try {
-			const result = await this.#callTool("t3_thread_read", { threadId });
-			const thread = result.thread as Record<string, unknown> | undefined;
-			return (
-				thread?.threadId === threadId &&
-				thread.latestRunId === runId &&
-				typeof thread.status === "string" &&
-				SETTLED_STATUSES.has(thread.status)
-			);
+			const thread = await this.#readThread(threadId);
+			return thread?.latestRunId === runId && typeof thread.status === "string" && SETTLED_STATUSES.has(thread.status);
 		} catch {
 			return false;
 		}
