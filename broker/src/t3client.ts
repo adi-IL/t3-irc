@@ -8,6 +8,9 @@ const execFileAsync = promisify(execFile);
 
 export const T3_TIMEOUT_MS = 30_000;
 
+/** Terminal T3 run statuses from OrchestrationV2RunStatus in pingdotgg/t3code. */
+const SETTLED_STATUSES = new Set(["completed", "interrupted", "failed", "cancelled", "rolled_back"]);
+
 export interface CliRunner {
 	(command: string, args: string[], timeoutMs: number): Promise<{ stdout: string; stderr: string }>;
 }
@@ -163,6 +166,23 @@ export class T3Client implements T3DeliveryClient {
 		}
 		const result = await this.#callTool("t3_thread_list", { allProjects: true });
 		return parseThreads(result);
+	}
+
+	/** Polling fallback: true when t3_thread_read shows this thread's latest run in a terminal state. */
+	async pollRunSettled(threadId: string, runId: string): Promise<boolean> {
+		if (this.#cliFallback) return false;
+		try {
+			const result = await this.#callTool("t3_thread_read", { threadId });
+			const thread = result.thread as Record<string, unknown> | undefined;
+			return (
+				thread?.threadId === threadId &&
+				thread.latestRunId === runId &&
+				typeof thread.status === "string" &&
+				SETTLED_STATUSES.has(thread.status)
+			);
+		} catch {
+			return false;
+		}
 	}
 
 	async #runCli(args: string[]): Promise<{ stdout: string; stderr: string }> {
