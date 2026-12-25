@@ -1,5 +1,6 @@
 import { MailboxStore, type IrcReceipt } from "./mailbox.ts";
 import { Registry, type AgentRegistration } from "./registry.ts";
+import type { WaiterRegistry } from "./waiters.ts";
 
 export interface T3DeliveryClient {
 	sendToThread(threadId: string, body: string): Promise<void>;
@@ -23,6 +24,7 @@ export interface RouterDeps {
 	registry: Registry;
 	t3: T3DeliveryClient;
 	now?: () => number;
+	waiters?: WaiterRegistry;
 }
 
 const WAKE_LIMIT = 20;
@@ -56,6 +58,7 @@ export class Router {
 	readonly #t3: T3DeliveryClient;
 	readonly #now: () => number;
 	readonly #budget: WakeBudget;
+	readonly #waiters?: WaiterRegistry;
 
 	constructor(deps: RouterDeps) {
 		this.#store = deps.store;
@@ -63,6 +66,7 @@ export class Router {
 		this.#t3 = deps.t3;
 		this.#now = deps.now ?? Date.now;
 		this.#budget = new WakeBudget(this.#now);
+		this.#waiters = deps.waiters;
 	}
 
 	async send(input: SendInput): Promise<IrcReceipt[]> {
@@ -124,6 +128,10 @@ export class Router {
 			wakeRelay: Boolean(input.wakeRelay),
 			progress: Boolean(input.progress),
 		});
+
+		if (!input.broadcast && shouldWake) {
+			this.#waiters?.resolveForAgent(recipient.id, message);
+		}
 
 		if (!shouldWake) {
 			return { to: recipient.id, state: "queued" };

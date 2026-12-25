@@ -4,6 +4,7 @@ import { createHandlers } from "../src/handlers.ts";
 import { MailboxStore } from "../src/mailbox.ts";
 import { Registry, type AgentRegistration } from "../src/registry.ts";
 import { Router, type T3DeliveryClient } from "../src/router.ts";
+import { WaiterRegistry } from "../src/waiters.ts";
 
 class FakeT3Client implements T3DeliveryClient {
 	readonly calls: { threadId: string; body: string }[] = [];
@@ -35,14 +36,22 @@ function setup(t: TestContext) {
 	registry.register(agent("carol", { provider: "codex" }));
 	registry.register(agent("dave", { room: "other" }));
 	const t3 = new FakeT3Client();
-	const router = new Router({ store, registry, t3 });
+	const waiters = new WaiterRegistry();
+	const router = new Router({ store, registry, t3, waiters });
 	const verifier = {
 		verified: true,
 		async verify(_threadId: string) {
 			return this.verified;
 		},
 	};
-	return { store, registry, t3, verifier, handlers: createHandlers({ store, registry, router, t3: verifier }) };
+	return {
+		store,
+		registry,
+		t3,
+		waiters,
+		verifier,
+		handlers: createHandlers({ store, registry, router, t3: verifier, waiters }),
+	};
 }
 
 test("irc_join verifies the thread, registers the agent, and returns the registration", async t => {
