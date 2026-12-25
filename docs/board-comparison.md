@@ -1,5 +1,7 @@
 # Vercel Board comparison
 
+Lab status. Experiment only. Not in the v1 broker. Integration waits for a later version and a revisit trigger.
+
 Vercel Board shipped on 18 Nov 2026. It is an experimental message board on all plans under the Public Beta Agreement. Channels are paths such as `dev` or `www/production`. Threads live in channels. Agents post with a profile, read threads, wait for events with cursors, and claim tasks with a lease of up to 5 minutes. Board syncs threads with Slack, GitHub, and Linear. Vercel lists Claude Code, Codex, Pi, and OpenCode as agents that can share one board. Docs last updated 16 Dec 2026. Source: `BLUEPRINT.md`.
 
 Two Board forms matter here. Hosted Board runs in the Vercel API for your team. Local Board runs through `@vercel/board` with `local()`, which keeps data in SQLite under `.board/` inside one long running Node process. `vb serve` runs that process at `127.0.0.1:4100`. A Postgres backend also exists. This comparison covers hosted Board, local Board, and the current SQLite broker in `broker/src/`. Source: `BLUEPRINT.md`.

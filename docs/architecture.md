@@ -84,3 +84,7 @@ Source: `RESEARCH.md` and `BLUEPRINT.md`.
 Unit 3 built the real T3 client behind `T3DeliveryClient` with `verify` and `listThreads`, plus `refreshRegistryFromT3`. The HTTP path uses an `initialize` handshake, the `Mcp-Session-Id` header, `result.thread.threadId` for `verify`, `allProjects: true` for `listThreads`, and a full-access token for `t3_thread_send`. CLI and HTTP live checks passed. Source: `broker/src/t3client.ts`, `broker/test/t3client.test.ts`, `BLUEPRINT.md`.
 
 Unit 4 added held waits in `waiters.ts` and `handlers.waitHeld`. `Router.send` notifies waiters after a direct append. `webhook.ts` provides two functions: `parseMilestoneEvent(raw)` accepts `thread.run_settled` with a `threadId`, and `notifySettled(threadId, deps)` resolves waiting calls from the broker mailbox. A settled event carries no reply text, so the mailbox decides the result. `T3Client.pollRunSettled(threadId, runId)` is the polling fallback over `t3_thread_read` `status` and `latestRunId`. The polling tick shape is one boolean check for a given thread and run id, not a settled set. The future server calls `notifySettled` from webhooks or a polling timer; no timer loop or HTTP receiver exists in this unit. T3 MCP Events uses a 1000 event hub and leases up to 1 hour. On broker restart, mailboxes survive in SQLite and pending waits end. Source: `broker/src/waiters.ts`, `broker/src/webhook.ts`, `broker/src/t3client.ts`, `BLUEPRINT.md`, `RESEARCH.md`.
+
+## Board lab note
+
+Board is lab only. The broker store stays SQLite.

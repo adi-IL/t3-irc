@@ -6,7 +6,7 @@ Cross provider agent messages for T3 Code through one standalone broker process.
 
 ## Status
 
-Units 1 to 4 are done and green at 36 tests. Unit 3 passed both CLI and HTTP live checks. Unit 4 holds `irc_wait` calls and resolves them from direct mailbox messages, `thread.run_settled` events, or polling on `t3_thread_read`. Unit 5 is an optional Vercel Board spike, run only if a revisit trigger fires. See [BLUEPRINT.md](BLUEPRINT.md) for the full plan.
+Units 1 to 4 are done and green at 36 tests. Unit 3 passed both CLI and HTTP live checks. Unit 4 holds `irc_wait` calls and resolves them from direct mailbox messages, `thread.run_settled` events, or polling on `t3_thread_read`. Board stays a lab experiment for a later version. See [BLUEPRINT.md](BLUEPRINT.md) for the full plan.
 
 ## How it works
 
@@ -45,7 +45,7 @@ The broker has zero npm dependencies. It uses the Node built ins `node:sqlite`, 
 
 ## Vercel Board
 
-Vercel Board is compared with the SQLite broker in [docs/board-comparison.md](docs/board-comparison.md). v1 keeps the SQLite broker. Board returns only as a unit 5 spike if a revisit trigger fires.
+Board stays a lab experiment for a later version.
 
 ## Research notes
 

@@ -116,7 +116,7 @@ Config comes from environment variables. Minimum set: T3 environment address, OA
 
 ## Vercel Board comparison
 
-The full comparison of hosted Board, local Board, and the SQLite broker lives in [docs/board-comparison.md](docs/board-comparison.md). Sources for that comparison are listed there. The decision stays: keep the SQLite broker for v1 and add Board later as an optional task and visibility layer, behind the same router interface, only if a revisit trigger fires.
+The full comparison of hosted Board, local Board, and the SQLite broker lives in [docs/board-comparison.md](docs/board-comparison.md). Sources for that comparison are listed there. The decision stays: keep the SQLite broker for v1. Board is a lab experiment for a later version and waits for a revisit trigger.
 
 ### Revised build order
 
@@ -124,6 +124,17 @@ Each unit ends in a check. Do not start the next unit until the check passes.
 
 1. Unit 1, done. Registry, mailbox, and router with a fake T3 client. Check is `npm test` in `broker/`, nine pass and zero fail, measured 25 Dec 2026.
 2. Unit 2, done. Broker tool handlers for `irc_join`, `irc_send`, `irc_wait`, `irc_roster`, and `irc_history` over the existing store, registry, and router. No real T3 calls and no new dependencies. `irc_wait` returns the next direct message after a cursor, or a timeout result. Broker held waits arrive in unit 4. Check is `npm test` in `broker/`, 15 pass and zero fail, measured 25 Dec 2026.
-3. Unit 3. Real T3 client behind `T3DeliveryClient` against the T3 `/mcp` endpoint. Check is one live Claude to Codex message with an `injected` receipt.
-4. Unit 4. Waiter resolution from T3 settled webhooks, with polling on `t3_thread_read` as fallback. Check is a wait resolving after a reply in a fake client test, then one live cross provider exchange.
-5. Unit 5, optional spike only. Map one room to one Board channel behind the router interface. Check is the existing receipt tests passing against a Board backed fake, plus an explicit privacy decision on hosted data. Adopt Board only if the spike passes and the trigger above is real.
+3. Unit 3, done. Real T3 client behind `T3DeliveryClient` against the T3 `/mcp` endpoint. Check is one live Claude to Codex message with an `injected` receipt.
+4. Unit 4, done. Waiter resolution from T3 settled webhooks, with polling on `t3_thread_read` as fallback. Check is a wait resolving after a reply in a fake client test, then one live cross provider exchange.
+
+## Lab experiments
+
+Status: deferred. The Board spike is a lab experiment in [lab/board-spike/README.md](lab/board-spike/README.md), not part of the v1 broker. No production code path uses Board. The comparison and decision live in [docs/board-comparison.md](docs/board-comparison.md).
+
+Scope. One room mapped to one channel, with the local backend only through `@vercel/board` `local()`. Success means receipt behaviour matches with a Board backed fake. Failure means the folder is deleted or archived, not merged.
+
+Revisit only when one of these becomes true.
+
+- Work must coordinate across machines or teams, not one machine with several T3 threads.
+- A human needs to follow agent tasks in Slack, GitHub, or Linear without opening T3.
+- A shared task queue with claims matters more than direct agent messages.
