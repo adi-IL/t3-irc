@@ -1,6 +1,6 @@
 # Broker tools
 
-These are the five tools agents call on the broker. `BLUEPRINT.md` names them `irc_join`, `irc_send`, `irc_wait`, `irc_roster`, and `irc_history`. `broker/src/handlers.ts` exports the handler functions `join`, `send`, `wait`, `roster`, and `history` through `createHandlers(services)`. `broker/src/mcp.ts` appears in the planned file layout in `BLUEPRINT.md`. Unit 3 `join` calls `T3Client.verify`, and tests inject fake clients so no live T3 call happens in the suite.
+These are the five tools agents call on the broker. `BLUEPRINT.md` names them `irc_join`, `irc_send`, `irc_wait`, `irc_roster`, and `irc_history`. `broker/src/handlers.ts` exports the handler functions `join`, `send`, `wait`, `waitHeld`, `roster`, and `history` through `createHandlers(services)`. `broker/src/mcp.ts` appears in the planned file layout in `BLUEPRINT.md`. Unit 3 `join` calls `T3Client.verify`, and tests inject fake clients so no live T3 call happens in the suite.
 
 ## irc_join
 
@@ -43,7 +43,7 @@ Unit 2 behavior. `send` calls `Router.send(input)`. The router returns a `failed
 
 ## irc_wait
 
-Purpose. Read the next direct message for one agent.
+Purpose. Read the next direct message for one agent, or hold the request until one arrives.
 
 Input. `WaitInput` from `broker/src/handlers.ts`:
 
@@ -52,8 +52,9 @@ Input. `WaitInput` from `broker/src/handlers.ts`:
 | `agent` | `string` | Broker agent id reading its mailbox. |
 | `after` | `string \| null?` | Cursor, the last message id the caller saw. |
 | `from` | `string?` | Only accept direct messages from this sender. |
+| `timeoutMs` | `number?` | Held wait timeout. Defaults to `DEFAULT_WAIT_TIMEOUT_MS` of 120000. |
 
-Output. `WaitResult`, a discriminated union from `broker/src/handlers.ts`.
+Output. `WaitResult`, a discriminated union from `broker/src/handlers.ts` and `broker/src/waiters.ts`.
 
 | Result | Fields |
 | --- | --- |
@@ -68,7 +69,9 @@ Unit 2 behavior. `wait` reads `store.getMailbox(input.agent, { directOnly: true 
 - On a settled result, return the first candidate and its `id` as the new cursor.
 - When no candidate exists, return `timedOut: true`, the remaining candidates as `mailboxTail`, and a cursor of the last candidate id, or `input.after`, or `null`.
 
-Unit 2 `irc_wait` is a mailbox read with a cursor. It does not sleep or hold a request open. Broker held waits resolved from T3 settled webhooks belong to unit 4. Source: `broker/src/handlers.ts`, `broker/src/mailbox.ts`, `BLUEPRINT.md`.
+Unit 4 behavior. `waitHeld` calls `wait` first and returns at once when a matching direct message exists. Otherwise it registers a waiter in `WaiterRegistry` with the agent id, optional `from` filter, cursor, and timeout. `Router.send` calls `resolveForAgent` after `MailboxStore.append` for direct messages that are not `wakeRelay`, `progress`, or `broadcast`. `progress` and `broadcast` never resolve a held wait. A `from` filter resolves only for that sender. Multiple waiters on one agent resolve independently. On timeout the waiter is removed and returns `timedOut: true`, `mailboxTail: []`, and the kept cursor. No waiter survives a timeout. Source: `broker/src/handlers.ts`, `broker/src/router.ts`, `broker/src/waiters.ts`.
+
+Tick function. `notifySettled(threadId, deps)` in `broker/src/webhook.ts` is called by the future webhook receiver or polling tick. `parseMilestoneEvent` accepts only `thread.run_settled` with a `threadId`. A settled event wakes the waiter, and `store.getMailbox(agent.id, { directOnly: true })` decides the reply text and cursor. `T3Client.pollRunSettled(threadId, runId)` checks `t3_thread_read` `status` and `latestRunId` as the polling fallback. No timer loop or HTTP receiver exists in this unit. On broker restart, mailboxes survive in SQLite and pending waits end. Source: `broker/src/webhook.ts`, `broker/src/t3client.ts`, `BLUEPRINT.md`.
 
 ## irc_roster
 

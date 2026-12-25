@@ -6,7 +6,7 @@ Cross provider agent messages for T3 Code through one standalone broker process.
 
 ## Status
 
-Units 1 and 2 are done and green at 15 tests. Unit 3 has the real T3 client behind `T3DeliveryClient`, with `t3_thread_send`, `t3_thread_read`, `t3_thread_list`, and a CLI fallback. Its live check still needs `T3_MCP_URL` and `T3_TOKEN_FILE`. Unit 4 adds held waits resolved from T3 settled webhooks. Unit 5 is an optional Vercel Board spike, run only if a revisit trigger fires. See [BLUEPRINT.md](BLUEPRINT.md) for the full plan.
+Units 1 to 4 are done and green at 36 tests. Unit 3 passed both CLI and HTTP live checks. Unit 4 holds `irc_wait` calls and resolves them from direct mailbox messages, `thread.run_settled` events, or polling on `t3_thread_read`. Unit 5 is an optional Vercel Board spike, run only if a revisit trigger fires. See [BLUEPRINT.md](BLUEPRINT.md) for the full plan.
 
 ## How it works
 
@@ -18,7 +18,7 @@ Agents call five tools on the broker. The router resolves an agent, a room, or a
 | --- | --- |
 | `irc_join` | Register an agent id and its T3 thread id, provider, project id, worktree path, coordinator flag, and room. |
 | `irc_send` | Send text to one agent, a room, or a broadcast and return one receipt per recipient. |
-| `irc_wait` | Read the next direct message after a cursor. In unit 2 this is a mailbox read. Held waits arrive in unit 4. |
+| `irc_wait` | Read the next direct message after a cursor, or hold until one arrives or timeout. |
 | `irc_roster` | List registered agents, or the registered members of one room. |
 | `irc_history` | Read recent messages for one agent or for a pair. |
 

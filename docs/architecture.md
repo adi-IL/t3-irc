@@ -16,14 +16,15 @@ The broker is one Node.js or Bun process. The built modules are in `broker/src/`
 
 | Module | Job | Status |
 | --- | --- | --- |
-| `handlers.ts` | Five tool handlers over the store, registry, and router. | Unit 2, done. |
+| `handlers.ts` | Five tool handlers over the store, registry, and router, plus `waitHeld`. | Units 2 and 4, done. |
 | `registry.ts` | Maps broker agent id to T3 thread id, provider, project id, worktree path, coordinator flag, and room. | Unit 1, done. |
 | `mailbox.ts` | SQLite store with message types, receipt types, a 100 message mailbox cap per agent, full history, and receipt history. | Unit 1, done. |
-| `router.ts` | Resolves recipients, applies loop flags, enforces the wake budget, writes the mailbox, calls `T3DeliveryClient`, and records receipts. | Unit 1, done. |
+| `router.ts` | Resolves recipients, applies loop flags, enforces the wake budget, writes the mailbox, calls `T3DeliveryClient`, notifies waiters, and records receipts. | Units 1 and 4, done. |
+| `waiters.ts` | Pure waiter registry with register, resolve by agent, and timeout cleanup. | Unit 4, done. |
 | `mcp.ts` | Exposes the five tools to agents. | Planned, `BLUEPRINT.md` file layout. |
 | `http.ts` | HTTP mirror of the five tools. | Planned, unit 5. |
-| `t3client.ts` | OAuth client for the T3 `/mcp` endpoint, `t3 thread` CLI fallback, join verification, and roster refresh helper. | Unit 3, done. |
-| `webhook.ts` | T3 MCP Events receiver and waiter resolution. | Planned, unit 4. |
+| `t3client.ts` | OAuth client for the T3 `/mcp` endpoint, `t3 thread` CLI fallback, join verification, roster refresh helper, and `pollRunSettled`. | Units 3 and 4, done. |
+| `webhook.ts` | Pure `thread.run_settled` parser and `notifySettled` tick. No HTTP receiver yet. | Unit 4, done. |
 | `config.ts` | Environment variables, token path, port, and allowlist. | Planned, `BLUEPRINT.md` file layout. |
 | `index.ts` | Process entry, config load, server start. | Planned, `BLUEPRINT.md` file layout. |
 
@@ -46,7 +47,7 @@ Source: `BLUEPRINT.md` message flow and `broker/src/router.ts`.
 3. `MailboxStore.append` writes the message to the `messages` history table, inserts the recipient mailbox entry, drops the oldest entries past `MAILBOX_CAP` of 100, and writes a `queued` receipt in the `receipts` table.
 4. The router calls `T3DeliveryClient.sendToThread` with the Codex `threadId` and the body prefixed by the sender name. Unit 3 implements this call with `t3_thread_send` against the T3 `/mcp` endpoint.
 5. On success the router records `injected` in `receipts` and returns an `injected` receipt. On rejection it records `failed` with the error text and returns a `failed` receipt.
-6. The Codex thread reads the note and calls `irc_send` back to the Claude agent. `irc_wait` reads direct messages from the Claude mailbox after a caller supplied cursor. In unit 4 the broker holds open waits and resolves them from T3 settled webhooks.
+6. The Codex thread reads the note and calls `irc_send` back to the Claude agent. `Router.send` notifies the waiter registry after appending that direct message, so `waitHeld` resolves with the reply text and cursor. When a settled event arrives instead, `notifySettled` checks the Claude mailbox and resolves the waiter from it.
 
 A room target resolves to every registered member of that room except the sender. A broadcast resolves to every registered agent except the sender and requires `coordinator: true`. Source: `broker/src/router.ts`.
 
@@ -80,6 +81,6 @@ Source: `RESEARCH.md` and `BLUEPRINT.md`.
 
 ## What unit 3 and unit 4 add
 
-Unit 3 built the real T3 client behind `T3DeliveryClient` with `verify` and `listThreads`, plus `refreshRegistryFromT3`. Its live check is one Claude to Codex message with an `injected` receipt, which needs `T3_MCP_URL` and `T3_TOKEN_FILE` from the owner. Source: `BLUEPRINT.md`, revised build order.
+Unit 3 built the real T3 client behind `T3DeliveryClient` with `verify` and `listThreads`, plus `refreshRegistryFromT3`. The HTTP path uses an `initialize` handshake, the `Mcp-Session-Id` header, `result.thread.threadId` for `verify`, `allProjects: true` for `listThreads`, and a full-access token for `t3_thread_send`. CLI and HTTP live checks passed. Source: `broker/src/t3client.ts`, `broker/test/t3client.test.ts`, `BLUEPRINT.md`.
 
-Unit 4 resolves waits from T3 settled webhooks, with polling on `t3_thread_read` as fallback. The receiver matches a settled thread to a pending waiter and resolves the wait with the reply text. On broker restart, mailboxes survive in SQLite and pending waits end. Source: `BLUEPRINT.md`, message flow and bootstrap sections.
+Unit 4 added held waits in `waiters.ts` and `handlers.waitHeld`. `Router.send` notifies waiters after a direct append. `webhook.ts` provides two functions: `parseMilestoneEvent(raw)` accepts `thread.run_settled` with a `threadId`, and `notifySettled(threadId, deps)` resolves waiting calls from the broker mailbox. A settled event carries no reply text, so the mailbox decides the result. `T3Client.pollRunSettled(threadId, runId)` is the polling fallback over `t3_thread_read` `status` and `latestRunId`. The polling tick shape is one boolean check for a given thread and run id, not a settled set. The future server calls `notifySettled` from webhooks or a polling timer; no timer loop or HTTP receiver exists in this unit. T3 MCP Events uses a 1000 event hub and leases up to 1 hour. On broker restart, mailboxes survive in SQLite and pending waits end. Source: `broker/src/waiters.ts`, `broker/src/webhook.ts`, `broker/src/t3client.ts`, `BLUEPRINT.md`, `RESEARCH.md`.
