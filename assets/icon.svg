@@ -1,4 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#e11d48"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">TI</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <g stroke="#0F172A" stroke-width="22" stroke-linecap="round">
+    <line x1="58" y1="48" x2="108" y2="108"/>
+    <line x1="58" y1="128" x2="88" y2="128"/>
+    <line x1="58" y1="208" x2="108" y2="148"/>
+    <line x1="148" y1="108" x2="198" y2="48"/>
+    <line x1="168" y1="128" x2="198" y2="128"/>
+    <line x1="148" y1="148" x2="198" y2="208"/>
+  </g>
+  <circle cx="36" cy="48" r="24" fill="#2563EB"/>
+  <circle cx="36" cy="128" r="24" fill="#F59E0B"/>
+  <circle cx="36" cy="208" r="24" fill="#10B981"/>
+  <circle cx="220" cy="48" r="24" fill="#10B981"/>
+  <circle cx="220" cy="128" r="24" fill="#2563EB"/>
+  <circle cx="220" cy="208" r="24" fill="#F59E0B"/>
+  <path fill="#0F172A" fill-rule="evenodd" d="M128 82 a46 46 0 1 0 0 92 a46 46 0 1 0 0 -92 Z M128 108 a20 20 0 1 1 0 40 a20 20 0 1 1 0 -40 Z"/>
 </svg>

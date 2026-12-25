@@ -1,0 +1,96 @@
+# Broker tools
+
+These are the five tools agents call on the broker. `BLUEPRINT.md` names them `irc_join`, `irc_send`, `irc_wait`, `irc_roster`, and `irc_history`. `broker/src/handlers.ts` exports the handler functions `join`, `send`, `wait`, `roster`, and `history` through `createHandlers(services)`. `broker/src/mcp.ts` appears in the planned file layout in `BLUEPRINT.md`. Unit 3 `join` calls `T3Client.verify`, and tests inject fake clients so no live T3 call happens in the suite.
+
+## irc_join
+
+Purpose. Register one agent with the broker.
+
+Input. `AgentRegistration` from `broker/src/registry.ts`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `string` | Broker agent id. |
+| `threadId` | `string` | T3 thread id. |
+| `provider` | `string` | Provider name. |
+| `projectId` | `string` | T3 project id. |
+| `worktreePath` | `string \| null` | Worktree path. |
+| `coordinator` | `boolean` | Whether the agent may broadcast. |
+| `room` | `string?` | Room name. |
+
+Output. `JoinResult` from `broker/src/handlers.ts`: `{ ok: true, registration: AgentRegistration }` or `{ ok: false, error: string }`.
+
+Unit 3 behavior. `join` calls `t3.verify(input.threadId)` first. When T3 does not confirm the thread id, it returns `{ ok: false, error }` and does not register the agent. On confirmation it calls `Registry.register(input)` and returns `{ ok: true, registration }`. Calling it again with the same `id` replaces that entry. Source: `broker/src/handlers.ts`, `broker/src/registry.ts`, `broker/src/t3client.ts`.
+
+## irc_send
+
+Purpose. Send one message to an agent, a room, or a broadcast and get one receipt per recipient.
+
+Input. `SendInput` from `broker/src/router.ts`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `from` | `string` | Sender agent id. |
+| `target` | `{ kind: "agent", id: string } \| { kind: "room", name: string }` | Recipient or room. |
+| `text` | `string` | Message body. |
+| `broadcast` | `boolean?` | Reach every registered agent except the sender. Requires `coordinator: true`. |
+| `wakeRelay` | `boolean?` | Carry woken agent stop output without waking a peer. |
+| `progress` | `boolean?` | Carry an acknowledgement that does not settle a wait. |
+
+Output. `Promise<IrcReceipt[]>`, with one `IrcReceipt` per recipient. `IrcReceipt` holds `to`, `state` of `queued`, `injected`, or `failed`, and optional `error`.
+
+Unit 2 behavior. `send` calls `Router.send(input)`. The router returns a `failed` receipt for an unknown sender or a non coordinator broadcast. Room resolution excludes the sender. A `wakeRelay` or `progress` message lands in the mailbox with a `queued` receipt and no `sendToThread` call. Other messages pass through `T3DeliveryClient.sendToThread` and end as `injected` or `failed` with the error text. The wake budget allows at most 20 wakes of one peer per sender in 10 minutes. Source: `broker/src/handlers.ts`, `broker/src/router.ts`, `broker/src/mailbox.ts`.
+
+## irc_wait
+
+Purpose. Read the next direct message for one agent.
+
+Input. `WaitInput` from `broker/src/handlers.ts`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `agent` | `string` | Broker agent id reading its mailbox. |
+| `after` | `string \| null?` | Cursor, the last message id the caller saw. |
+| `from` | `string?` | Only accept direct messages from this sender. |
+
+Output. `WaitResult`, a discriminated union from `broker/src/handlers.ts`.
+
+| Result | Fields |
+| --- | --- |
+| Settled | `timedOut: false`, `message: IrcMessage`, `cursor: string` |
+| Timeout | `timedOut: true`, `mailboxTail: IrcMessage[]`, `cursor: string \| null` |
+
+Unit 2 behavior. `wait` reads `store.getMailbox(input.agent, { directOnly: true })`, which uses `isDirectMessage` from `mailbox.ts` to exclude `progress` and `broadcast` messages. Cursor semantics:
+
+- When `after` is given, start at the message after that id in the direct only mailbox view. An id not present in the view starts at the first direct message.
+- When `after` is omitted or null, start at the first direct message.
+- When `from` is given, filter the candidates by `message.from`.
+- On a settled result, return the first candidate and its `id` as the new cursor.
+- When no candidate exists, return `timedOut: true`, the remaining candidates as `mailboxTail`, and a cursor of the last candidate id, or `input.after`, or `null`.
+
+Unit 2 `irc_wait` is a mailbox read with a cursor. It does not sleep or hold a request open. Broker held waits resolved from T3 settled webhooks belong to unit 4. Source: `broker/src/handlers.ts`, `broker/src/mailbox.ts`, `BLUEPRINT.md`.
+
+## irc_roster
+
+Purpose. List registered agents.
+
+Input. Optional `{ room?: string }`.
+
+Output. `AgentRegistration[]`.
+
+Unit 2 behavior. `roster` calls `registry.list()` when no room is given and `registry.lookupRoom(input.room)` when a room name is given. Busy or idle state is not built yet. Source: `broker/src/handlers.ts`, `broker/src/registry.ts`, `BLUEPRINT.md`.
+
+## irc_history
+
+Purpose. Read recent stored messages for one agent or one pair.
+
+Input. `HistoryInput` from `broker/src/handlers.ts`, a discriminated union:
+
+| Variant | Fields |
+| --- | --- |
+| `kind: "agent"` | `agent: string`, `limit?: number`, `directOnly?: boolean` |
+| `kind: "pair"` | `first: string`, `second: string`, `limit?: number`, `directOnly?: boolean` |
+
+Output. `IrcMessage[]` in chronological order.
+
+Unit 2 behavior. `history` calls `store.getHistoryByAgent(input.agent, input.limit)` for `kind: "agent"` and `store.getHistoryByPair(input.first, input.second, input.limit)` for `kind: "pair"`. Both store queries default to `limit = 100` and read full history, not the 100 message mailbox cap. When `directOnly` is true, `history` applies `isDirectMessage`, the same filter used by `getMailbox(..., { directOnly: true })`, so `progress` and `broadcast` messages are removed. Source: `broker/src/handlers.ts`, `broker/src/mailbox.ts`.
