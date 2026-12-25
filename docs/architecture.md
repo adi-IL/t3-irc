@@ -21,14 +21,17 @@ The broker is one Node.js or Bun process. The built modules are in `broker/src/`
 | `mailbox.ts` | SQLite store with message types, receipt types, a 100 message mailbox cap per agent, full history, and receipt history. | Unit 1, done. |
 | `router.ts` | Resolves recipients, applies loop flags, enforces the wake budget, writes the mailbox, calls `T3DeliveryClient`, notifies waiters, and records receipts. | Units 1 and 4, done. |
 | `waiters.ts` | Pure waiter registry with register, resolve by agent, and timeout cleanup. | Unit 4, done. |
-| `mcp.ts` | Exposes the five tools to agents. | Planned, `BLUEPRINT.md` file layout. |
+| `mcp.ts` | MCP stdio server with the five tools, JSON text results, and `isError` errors. | Server slice, done. |
 | `http.ts` | HTTP mirror of the five tools. | Planned, unit 5. |
-| `t3client.ts` | OAuth client for the T3 `/mcp` endpoint, `t3 thread` CLI fallback, join verification, roster refresh helper, and `pollRunSettled`. | Units 3 and 4, done. |
+| `t3client.ts` | OAuth client for the T3 `/mcp` endpoint, `t3 thread` CLI fallback, join verification, roster refresh helper, `pollSettledThread`, and `pollRunSettled`. | Units 3 and 4, done. |
 | `webhook.ts` | Pure `thread.run_settled` parser and `notifySettled` tick. No HTTP receiver yet. | Unit 4, done. |
-| `config.ts` | Environment variables, token path, port, and allowlist. | Planned, `BLUEPRINT.md` file layout. |
-| `index.ts` | Process entry, config load, server start. | Planned, `BLUEPRINT.md` file layout. |
+| `config.ts` | Environment parsing for `BROKER_DB_PATH`, `BROKER_PORT`, `BROKER_POLL_MS`, and T3 env passthrough. | Server slice, done. |
+| `server.ts` | `buildBroker` wiring and the shared polling tick. | Server slice, done. |
+| `index.ts` | Process entry, config load, server start, polling start, and SIGINT/SIGTERM shutdown. | Server slice, done. |
 
 The `T3DeliveryClient` interface in `router.ts` has one method, `sendToThread(threadId, body)`. `t3client.ts` implements it with JSON-RPC `tools/call` over HTTPS using `T3_MCP_URL` and a bearer token from `T3_TOKEN_FILE`, or with `t3 thread send` when `T3_CLI_FALLBACK=1`. Tests inject a fake fetch or fake CLI runner, so no live T3 call happens in the suite.
+
+`index.ts` connects `mcp.ts` to stdio and calls `startPolling` from `server.ts`. `BROKER_PORT` defaults to 0 and stays reserved for a later HTTP slice. Each poll tick checks agents with pending waiters using `pollSettledThread`, which reuses `SETTLED_STATUSES` from `t3client.ts` with no runId filter, then calls `notifySettled`. Wait timeouts stay in `handlers.waitHeld`. Source: `broker/src/server.ts`, `broker/src/index.ts`, `broker/src/t3client.ts`.
 
 ### T3 Code server
 

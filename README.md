@@ -6,7 +6,7 @@ Cross provider agent messages for T3 Code through one standalone broker process.
 
 ## Status
 
-Units 1 to 4 are done and green at 36 tests. Unit 3 passed both CLI and HTTP live checks. Unit 4 holds `irc_wait` calls and resolves them from direct mailbox messages, `thread.run_settled` events, or polling on `t3_thread_read`. Board stays a lab experiment for a later version. See [BLUEPRINT.md](BLUEPRINT.md) for the full plan.
+Units 1 to 4 are done and green at 47 tests. Unit 3 passed both CLI and HTTP live checks. Unit 4 holds `irc_wait` calls and resolves them from direct mailbox messages, `thread.run_settled` events, or polling on `t3_thread_read`. Server stdio over MCP is done with five tools, startup wiring, and one polling tick. Board stays a lab experiment for a later version. See [BLUEPRINT.md](BLUEPRINT.md) for the full plan.
 
 ## How it works
 

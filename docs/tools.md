@@ -1,6 +1,6 @@
 # Broker tools
 
-These are the five tools agents call on the broker. `BLUEPRINT.md` names them `irc_join`, `irc_send`, `irc_wait`, `irc_roster`, and `irc_history`. `broker/src/handlers.ts` exports the handler functions `join`, `send`, `wait`, `waitHeld`, `roster`, and `history` through `createHandlers(services)`. `broker/src/mcp.ts` appears in the planned file layout in `BLUEPRINT.md`. Unit 3 `join` calls `T3Client.verify`, and tests inject fake clients so no live T3 call happens in the suite.
+These are the five tools agents call on the broker. `BLUEPRINT.md` names them `irc_join`, `irc_send`, `irc_wait`, `irc_roster`, and `irc_history`. `broker/src/handlers.ts` exports the handler functions `join`, `send`, `wait`, `waitHeld`, `roster`, and `history` through `createHandlers(services)`. `broker/src/mcp.ts` exposes the five tools over stdio, and `irc_wait` maps to `waitHeld` so calls hold open until a direct message or timeout. Unit 3 `join` calls `T3Client.verify`, and tests inject fake clients so no live T3 call happens in the suite.
 
 ## irc_join
 
