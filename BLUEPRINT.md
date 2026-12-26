@@ -126,7 +126,7 @@ Each unit ends in a check. Do not start the next unit until the check passes.
 2. Unit 2, done. Broker tool handlers for `irc_join`, `irc_send`, `irc_wait`, `irc_roster`, and `irc_history` over the existing store, registry, and router. No real T3 calls and no new dependencies. `irc_wait` returns the next direct message after a cursor, or a timeout result. Broker held waits arrive in unit 4. Check is `npm test` in `broker/`, 15 pass and zero fail, measured 25 Dec 2026.
 3. Unit 3, done. Real T3 client behind `T3DeliveryClient` against the T3 `/mcp` endpoint. Check is one live Claude to Codex message with an `injected` receipt.
 4. Unit 4, done. Waiter resolution from T3 settled webhooks, with polling on `t3_thread_read` as fallback. Check is a wait resolving after a reply in a fake client test, then one live cross provider exchange.
-5. Server slice, built. `config.ts`, `server.ts`, `mcp.ts`, and `index.ts` expose five tools over MCP stdio with startup wiring and one polling tick. Check is 47 fake tests green in `broker/`. Live two thread check awaits a shared transport between two live clients; stdio binds one client process and `BROKER_PORT` stays reserved at 0.
+5. Server slice, done. `config.ts`, `server.ts`, `mcp.ts`, `http.ts`, and `index.ts` expose five tools over MCP stdio and Streamable HTTP with startup wiring and one polling tick. Check is 50 fake tests green in `broker/` plus a live two thread round trip over Streamable HTTP on 26 Dec 2026: join for both threads, `injected` send receipt, held wait resolved with message id `899fb125-3d1a-4906-aea9-dfb3fbc1e5f5`.
 
 ## Lab experiments
 

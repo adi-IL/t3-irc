@@ -9,9 +9,11 @@ cd broker
 npm test
 ```
 
-`npm test` runs `node --test test/*.test.ts`. The broker has zero npm dependencies and uses the Node built ins `node:sqlite`, `node:test`, and `node:crypto`. The suite was run on Node.js v26.15.1. `BLUEPRINT.md` lists Node.js 22.19 or newer for the T3 Code Pi provider.
+`npm test` runs `node --test test/*.test.ts`. The broker has one npm dependency, `@modelcontextprotocol/sdk`, and uses the Node built ins `node:sqlite`, `node:test`, `node:crypto`, and `node:http`. The suite was run on Node.js v26.15.1. `BLUEPRINT.md` lists Node.js 22.19 or newer for the T3 Code Pi provider.
 
-The current check is 15 tests, 15 pass, 0 fail. `broker/test/router.test.ts` covers receipts, the 100 message mailbox cap, coordinator broadcast, loop flags, and the wake budget. `broker/test/handlers.test.ts` covers `irc_join`, `irc_send`, `irc_wait`, `irc_roster`, and `irc_history`. Both test files inject a fake `T3DeliveryClient`, so no real T3 call happens.
+`npm start` runs the broker. `BROKER_PORT=0` uses stdio only; a positive port serves Streamable HTTP on `127.0.0.1` at `/mcp`.
+
+The current check is 50 tests, 50 pass, 0 fail. Test files cover receipts, the 100 message mailbox cap, coordinator broadcast, loop flags, the wake budget, all five tool handlers, held waits, the T3 client, webhook parsing, config, server wiring, MCP stdio, and Streamable HTTP. All tests inject fake T3 clients, so no live T3 call happens in the suite.
 
 ## Build order and checks
 
@@ -21,9 +23,10 @@ Source: `BLUEPRINT.md`, revised build order. Each unit ends in a check. Do not s
 | --- | --- | --- |
 | 1, done | Registry, mailbox, and router with a fake `T3DeliveryClient`. | `npm test` in `broker/`, 9 tests pass, measured 25 Dec 2026. |
 | 2, done | Tool handlers for `irc_join`, `irc_send`, `irc_wait`, `irc_roster`, and `irc_history`. `irc_wait` reads the mailbox after a cursor. | `npm test` in `broker/`, 15 tests pass, measured 25 Dec 2026. |
-| 3, next | Real T3 client behind `T3DeliveryClient` against the T3 `/mcp` endpoint. | One live Claude to Codex message with an `injected` receipt. |
-| 4 | Waiter resolution from T3 settled webhooks, with polling on `t3_thread_read` as fallback. | A wait resolving after a reply in a fake client test, then one live cross provider exchange. |
-| 5, optional spike | Map one room to one Board channel behind the router interface. | Existing receipt tests passing against a Board backed fake, plus an explicit privacy decision on hosted data. |
+| 3, done | Real T3 client behind `T3DeliveryClient` against the T3 `/mcp` endpoint. | CLI and HTTP live checks passed with an `injected` receipt. |
+| 4, done | Held waits resolved from direct mailbox messages, `thread.run_settled` events, and polling on `t3_thread_read`. | Fake client tests plus a live cross provider exchange. |
+| Server slice, done | Config, startup wiring, MCP stdio, Streamable HTTP, and one polling tick. | `npm test` in `broker/`, 50 tests pass, plus a live two thread round trip over Streamable HTTP on 26 Dec 2026. |
+| Lab, deferred | Board spike in `lab/board-spike/`, markdown only. | Deferred until a revisit trigger fires. |
 
 v1 keeps the SQLite broker. Board adoption depends on the revisit triggers in `docs/board-comparison.md`.
 

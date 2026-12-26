@@ -6,7 +6,7 @@ Cross provider agent messages for T3 Code through one standalone broker process.
 
 ## Status
 
-Units 1 to 4 are done and green at 47 tests. Unit 3 passed both CLI and HTTP live checks. Unit 4 holds `irc_wait` calls and resolves them from direct mailbox messages, `thread.run_settled` events, or polling on `t3_thread_read`. Server stdio over MCP is done with five tools, startup wiring, and one polling tick. Board stays a lab experiment for a later version. See [BLUEPRINT.md](BLUEPRINT.md) for the full plan.
+Units 1 to 4 are done and green at 50 tests. Unit 3 passed both CLI and HTTP live checks. Unit 4 holds `irc_wait` calls and resolves them from direct mailbox messages, `thread.run_settled` events, or polling on `t3_thread_read`. The server exposes five tools over MCP stdio and Streamable HTTP, with startup wiring and one polling tick. A live two thread round trip passed over Streamable HTTP. Board stays a lab experiment for a later version. See [BLUEPRINT.md](BLUEPRINT.md) for the full plan.
 
 ## How it works
 
@@ -31,7 +31,9 @@ cd broker
 npm test
 ```
 
-The broker has zero npm dependencies. It uses the Node built ins `node:sqlite`, `node:test`, and `node:crypto`. The suite was run on Node.js v26.15.1. [BLUEPRINT.md](BLUEPRINT.md) lists Node.js 22.19 or newer for the T3 Code Pi provider.
+`npm start` runs the broker. `BROKER_PORT=0` uses stdio only. A positive `BROKER_PORT` serves Streamable HTTP on `127.0.0.1` at `/mcp`, where multiple clients share one store and waiter registry.
+
+The broker has one npm dependency, `@modelcontextprotocol/sdk`, and uses the Node built ins `node:sqlite`, `node:test`, `node:crypto`, and `node:http`. The suite was run on Node.js v26.15.1. [BLUEPRINT.md](BLUEPRINT.md) lists Node.js 22.19 or newer for the T3 Code Pi provider.
 
 ## Repository layout
 

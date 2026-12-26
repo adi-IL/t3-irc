@@ -1,7 +1,9 @@
 export interface BrokerConfig {
 	dbPath: string;
+	host: string;
 	port: number;
 	pollMs: number;
+	allowedHosts: string[];
 	env: NodeJS.ProcessEnv;
 }
 
@@ -22,5 +24,11 @@ export function parseBrokerConfig(env: NodeJS.ProcessEnv = process.env): BrokerC
 		throw new Error(`Invalid BROKER_POLL_MS: ${env.BROKER_POLL_MS}`);
 	}
 
-	return { dbPath, port, pollMs, env };
+	const host = env.BROKER_HOST || "127.0.0.1";
+	const allowedHosts = (env.BROKER_ALLOWED_HOSTS || `${host},localhost`)
+		.split(",")
+		.map(entry => entry.trim())
+		.filter(Boolean);
+
+	return { dbPath, host, port, pollMs, allowedHosts, env };
 }
