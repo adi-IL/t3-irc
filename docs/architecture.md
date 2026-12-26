@@ -17,19 +17,19 @@ The broker is one Node.js or Bun process. The built modules are in `broker/src/`
 | Module | Job | Status |
 | --- | --- | --- |
 | `handlers.ts` | Five tool handlers over the store, registry, and router, plus `waitHeld`. | Units 2 and 4, done. |
-| `registry.ts` | Maps broker agent id to T3 thread id, provider, project id, worktree path, coordinator flag, and room. | Unit 1, done. |
+| `registry.ts` | In-memory map of broker agent id to T3 thread id, provider, project id, worktree path, coordinator flag, `joined` flag, and optional room. | Unit 1 and joined fixes, done. |
 | `mailbox.ts` | SQLite store with message types, receipt types, a 100 message mailbox cap per agent, full history, and receipt history. | Unit 1, done. |
 | `router.ts` | Resolves recipients, applies loop flags, enforces the wake budget, writes the mailbox, calls `T3DeliveryClient`, notifies waiters, and records receipts. | Units 1 and 4, done. |
 | `waiters.ts` | Pure waiter registry with register, resolve by agent, and timeout cleanup. | Unit 4, done. |
 | `mcp.ts` | MCP stdio server with the five tools, JSON text results, and `isError` errors. | Server slice, done. |
 | `http.ts` | Streamable HTTP transport on `/mcp` with one MCP session per client sharing the broker store and waiters. | Server slice, done. |
-| `t3client.ts` | OAuth client for the T3 `/mcp` endpoint, `t3 thread` CLI fallback, join verification, roster refresh helper, `pollSettledThread`, and `pollRunSettled`. | Units 3 and 4, done. |
+| `t3client.ts` | Bearer-token client for the T3 `/mcp` endpoint (`t3_thread_send`, `t3_thread_read`, `t3_thread_list`), `t3 thread` CLI fallback, join verification, roster refresh helper, `pollSettledThread`, and `pollRunSettled`. Poll helpers return `false` in CLI fallback. | Units 3 and 4, done. |
 | `webhook.ts` | Pure `thread.run_settled` parser and `notifySettled` tick. No HTTP receiver yet. | Unit 4, done. |
 | `config.ts` | Environment parsing for `BROKER_DB_PATH`, `BROKER_HOST`, `BROKER_PORT`, `BROKER_POLL_MS`, `BROKER_ALLOWED_HOSTS`, and T3 env passthrough. | Server slice, done. |
 | `server.ts` | `buildBroker` wiring and the shared polling tick. | Server slice, done. |
 | `index.ts` | Process entry, config load, stdio or Streamable HTTP start, polling start, and SIGINT/SIGTERM shutdown. | Server slice, done. |
 
-The `T3DeliveryClient` interface in `router.ts` has one method, `sendToThread(threadId, body)`. `t3client.ts` implements it with JSON-RPC `tools/call` over HTTPS using `T3_MCP_URL` and a bearer token from `T3_TOKEN_FILE`, or with `t3 thread send` when `T3_CLI_FALLBACK=1`. Tests inject a fake fetch or fake CLI runner, so no live T3 call happens in the suite.
+The `T3DeliveryClient` interface in `router.ts` has one method, `sendToThread(threadId, body, mode?)`. `t3client.ts` implements it with JSON-RPC `tools/call` over HTTPS using `T3_MCP_URL` and a bearer token from `T3_TOKEN_FILE`, or with `t3 thread send` when `T3_CLI_FALLBACK=1`. Tests inject a fake fetch, fake CLI runner, or fake `T3DeliveryClient`, so no live T3 call happens in the suite.
 
 Joined state. `AgentRegistration.joined` in `registry.ts` is required. `handlers.join` stamps `joined: true` after `T3Client.verify`, and `mcp.ts` rejects a caller-supplied `joined`. `refreshRegistryFromT3` seeds live threads with `joined: existing?.joined ?? false`, so new seeds stay unjoined and refresh preserves joined agents. `Registry.listJoined` and `lookupRoom` return joined agents only, and `handlers.roster` uses those views while `Registry.list` stays for refresh matching. `Router.send` gates broadcast and room recipients on joined state and rejects an unknown or unjoined sender as `Unknown sender`. A direct send to an unknown or unjoined target returns one named `failed` receipt before any mailbox write, T3 call, or wake budget spend. Source: `broker/src/registry.ts`, `broker/src/handlers.ts`, `broker/src/t3client.ts`, `broker/src/router.ts`, `broker/src/mcp.ts`.
 
@@ -41,7 +41,7 @@ Delivery mode. `SendInput.delivery` in `router.ts` is `"steer"` or `"queue"`, wi
 
 T3 Code owns one thread per provider session and exposes the orchestrator `/mcp` endpoint with scoped OAuth credentials. Source: `BLUEPRINT.md` and `RESEARCH.md`, which cites `docs/user/outside-agents.md` in `pingdotgg/t3code`.
 
-The broker calls `t3_thread_launch`, `t3_thread_send`, `t3_thread_read`, `t3_thread_wait`, and `t3_thread_list`. `delegate_task`, `task_status`, and `task_cancel` stay hidden from outside clients. Source: `BLUEPRINT.md` and `RESEARCH.md`, which cites `apps/server/src/mcp/toolkits/orchestrator/tools.ts` in `pingdotgg/t3code`.
+T3 Code exposes `t3_thread_launch`, `t3_thread_send`, `t3_thread_read`, `t3_thread_wait`, and `t3_thread_list` to outside clients; `delegate_task`, `task_status`, and `task_cancel` stay hidden. In `0.1.0`, `broker/src/t3client.ts` calls `t3_thread_send`, `t3_thread_read`, and `t3_thread_list` (`t3_thread_launch` and `t3_thread_wait` are not implemented yet). Source: `broker/src/t3client.ts`, `BLUEPRINT.md`, and `RESEARCH.md`, which cites `apps/server/src/mcp/toolkits/orchestrator/tools.ts` in `pingdotgg/t3code`.
 
 T3 Code emits MCP Events over HTTPS webhooks. Leases run up to 1 hour and memory holds up to 1,000 buffered milestones. Source: `BLUEPRINT.md` and `RESEARCH.md`, which cites `docs/user/outside-agents.md`.
 
@@ -56,11 +56,11 @@ Source: `BLUEPRINT.md` message flow and `broker/src/router.ts`.
 5. On success the router records `injected` in `receipts` and returns an `injected` receipt. On rejection it records `failed` with the error text and returns a `failed` receipt.
 6. The Codex thread reads the note and calls `irc_send` back to the Claude agent. `Router.send` notifies the waiter registry after appending that direct message, so `waitHeld` resolves with the reply text and cursor. When a settled event arrives instead, `notifySettled` checks the Claude mailbox and resolves the waiter from it.
 
-A room target resolves to every registered member of that room except the sender. A broadcast resolves to every registered agent except the sender and requires `coordinator: true`. Source: `broker/src/router.ts`.
+A room target resolves to every joined member of that room except the sender. A broadcast resolves to every joined agent except the sender and requires `coordinator: true`. Source: `broker/src/router.ts`.
 
 ## Loop flags and wake budget
 
-`SendInput` in `router.ts` carries `broadcast`, `wakeRelay`, and `progress` flags. Source: `broker/src/router.ts`, `BLUEPRINT.md`, and `RESEARCH.md`, which cites `irc-types.ts` and `bus.ts` in `can1357/oh-my-pi`.
+`SendInput` in `router.ts` carries `broadcast`, `wakeRelay`, `progress`, and optional `delivery` (`"steer"` or `"queue"`, default `"steer"`). Source: `broker/src/router.ts`, `BLUEPRINT.md`, and `RESEARCH.md`, which cites `irc-types.ts` and `bus.ts` in `can1357/oh-my-pi`.
 
 | Rule | Behavior in code |
 | --- | --- |
@@ -90,7 +90,7 @@ Source: `RESEARCH.md` and `BLUEPRINT.md`.
 
 Unit 3 built the real T3 client behind `T3DeliveryClient` with `verify` and `listThreads`, plus `refreshRegistryFromT3`. The HTTP path uses an `initialize` handshake, the `Mcp-Session-Id` header, `result.thread.threadId` for `verify`, `allProjects: true` for `listThreads`, and a full-access token for `t3_thread_send`. CLI and HTTP live checks passed. Source: `broker/src/t3client.ts`, `broker/test/t3client.test.ts`, `BLUEPRINT.md`.
 
-Unit 4 added held waits in `waiters.ts` and `handlers.waitHeld`. `Router.send` notifies waiters after a direct append. `webhook.ts` provides two functions: `parseMilestoneEvent(raw)` accepts `thread.run_settled` with a `threadId`, and `notifySettled(threadId, deps)` resolves waiting calls from the broker mailbox. A settled event carries no reply text, so the mailbox decides the result. `T3Client.pollRunSettled(threadId, runId)` is the polling fallback over `t3_thread_read` `status` and `latestRunId`. The polling tick shape is one boolean check for a given thread and run id, not a settled set. The future server calls `notifySettled` from webhooks or a polling timer; no timer loop or HTTP receiver exists in this unit. T3 MCP Events uses a 1000 event hub and leases up to 1 hour. On broker restart, mailboxes survive in SQLite and pending waits end. Source: `broker/src/waiters.ts`, `broker/src/webhook.ts`, `broker/src/t3client.ts`, `BLUEPRINT.md`, `RESEARCH.md`.
+Unit 4 added held waits in `waiters.ts` and `handlers.waitHeld`. `Router.send` notifies waiters after a direct append. `webhook.ts` provides two functions: `parseMilestoneEvent(raw)` accepts `thread.run_settled` with a `threadId`, and `notifySettled(threadId, deps)` resolves waiting calls from the broker mailbox. A settled event carries no reply text, so the mailbox decides the result. `T3Client.pollRunSettled(threadId, runId)` checks `t3_thread_read` `status` and `latestRunId`, while the server slice polling loop in `server.ts` calls `T3Client.pollSettledThread(threadId)` and `notifySettled` on `BROKER_POLL_MS` (default `5000` ms). Both poll helpers need HTTP reads and return `false` in CLI fallback. No HTTP webhook receiver exists yet. T3 MCP Events uses a 1000 event hub and leases up to 1 hour. On broker restart, SQLite keeps messages and receipts, pending waits end, and the in-memory registry must be populated again through `irc_join`. Source: `broker/src/waiters.ts`, `broker/src/webhook.ts`, `broker/src/t3client.ts`, `broker/src/server.ts`, `BLUEPRINT.md`, `RESEARCH.md`.
 
 ## Board lab note
 

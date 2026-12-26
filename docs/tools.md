@@ -1,12 +1,12 @@
 # Broker tools
 
-These are the five tools agents call on the broker. `BLUEPRINT.md` names them `irc_join`, `irc_send`, `irc_wait`, `irc_roster`, and `irc_history`. `broker/src/handlers.ts` exports the handler functions `join`, `send`, `wait`, `waitHeld`, `roster`, and `history` through `createHandlers(services)`. `broker/src/mcp.ts` exposes the five tools over stdio, and `irc_wait` maps to `waitHeld` so calls hold open until a direct message or timeout. Unit 3 `join` calls `T3Client.verify`, and tests inject fake clients so no live T3 call happens in the suite.
+These are the five tools agents call on the broker. `BLUEPRINT.md` names them `irc_join`, `irc_send`, `irc_wait`, `irc_roster`, and `irc_history`. `broker/src/handlers.ts` exports the handler functions `join`, `send`, `wait`, `waitHeld`, `roster`, and `history` through `createHandlers(services)`. `broker/src/mcp.ts` exposes the five tools over stdio and, through `broker/src/http.ts`, over Streamable HTTP on `/mcp`. `irc_wait` maps to `waitHeld` so calls hold open until a direct message or timeout. Unit 3 `join` calls `T3Client.verify`, and tests inject fake clients so no live T3 call happens in the suite.
 
 ## irc_join
 
 Purpose. Register one agent with the broker.
 
-Input. `AgentRegistration` from `broker/src/registry.ts`:
+Input. `JoinInput` (`Omit<AgentRegistration, "joined">`) from `broker/src/handlers.ts` and `broker/src/registry.ts`:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -33,14 +33,14 @@ Input. `SendInput` from `broker/src/router.ts`:
 | `from` | `string` | Sender agent id. |
 | `target` | `{ kind: "agent", id: string } \| { kind: "room", name: string }` | Recipient or room. |
 | `text` | `string` | Message body. |
-| `broadcast` | `boolean?` | Reach every registered agent except the sender. Requires `coordinator: true`. |
+| `broadcast` | `boolean?` | Reach every joined agent except the sender. Requires `coordinator: true`. |
 | `wakeRelay` | `boolean?` | Carry woken agent stop output without waking a peer. |
 | `progress` | `boolean?` | Carry an acknowledgement that does not settle a wait. |
-| `delivery` | `"steer" \| "queue"?` | Delivery priority. Defaults to `steer`. Direct, room, and broadcast all respect this choice. |
+| `delivery` | `"steer" \| "queue"?` | Delivery priority. Defaults to `steer`. Direct, room, and broadcast all pass it to the T3 client; CLI fallback ignores it. |
 
 Output. `Promise<IrcReceipt[]>`, with one `IrcReceipt` per recipient. `IrcReceipt` holds `to`, `state` of `queued`, `injected`, or `failed`, and optional `error`.
 
-Unit 2 behavior. `send` calls `Router.send(input)`. The router returns a `failed` receipt for an unknown sender or a non coordinator broadcast. Room resolution excludes the sender. A `wakeRelay` or `progress` message lands in the mailbox with a `queued` receipt and no `sendToThread` call. Other messages pass through `T3DeliveryClient.sendToThread` and end as `injected` or `failed` with the error text. The wake budget allows at most 20 wakes of one peer per sender in 10 minutes.
+Unit 2 behavior. `send` calls `Router.send(input)`. The router returns a `failed` receipt for an unknown or unjoined sender, an unknown or unjoined direct target, or a non-coordinator broadcast. Room resolution excludes the sender and unjoined rows. A `wakeRelay` or `progress` message to a joined recipient lands in the mailbox with a `queued` receipt and no `sendToThread` call. Other messages pass through `T3DeliveryClient.sendToThread` and end as `injected` or `failed` with the error text. The wake budget allows at most 20 wakes of one peer per sender in 10 minutes.
 
 Joined state and direct failures. Broadcast and room recipients are joined agents only. Startup seeded T3 threads have `joined: false` and receive nothing until they call `irc_join`. A sender that is unknown or unjoined fails as `Unknown sender "<id>".` A non-broadcast direct target that is unknown or unjoined returns exactly one `{ to: target.id, state: "failed", error: 'Unknown or unjoined agent "<id>".' }` receipt, with no message row, no T3 call, and no wake budget spend. This applies to `steer`, `queue`, `progress`, and `wakeRelay` alike. An empty room or a broadcast with zero other joined agents returns `[]`. Source: `broker/src/router.ts`, `broker/src/registry.ts`.
 
@@ -76,11 +76,11 @@ Unit 2 behavior. `wait` reads `store.getMailbox(input.agent, { directOnly: true 
 
 Unit 4 behavior. `waitHeld` calls `wait` first and returns at once when a matching direct message exists. Otherwise it registers a waiter in `WaiterRegistry` with the agent id, optional `from` filter, cursor, and timeout. `Router.send` calls `resolveForAgent` after `MailboxStore.append` for direct messages that are not `wakeRelay`, `progress`, or `broadcast`. `progress` and `broadcast` never resolve a held wait. A `from` filter resolves only for that sender. Multiple waiters on one agent resolve independently. On timeout the waiter is removed and returns `timedOut: true`, `mailboxTail: []`, and the kept cursor. No waiter survives a timeout. Source: `broker/src/handlers.ts`, `broker/src/router.ts`, `broker/src/waiters.ts`.
 
-Tick function. `notifySettled(threadId, deps)` in `broker/src/webhook.ts` is called by the future webhook receiver or polling tick. `parseMilestoneEvent` accepts only `thread.run_settled` with a `threadId`. A settled event wakes the waiter, and `store.getMailbox(agent.id, { directOnly: true })` decides the reply text and cursor. `T3Client.pollRunSettled(threadId, runId)` checks `t3_thread_read` `status` and `latestRunId` as the polling fallback. No timer loop or HTTP receiver exists in this unit. On broker restart, mailboxes survive in SQLite and pending waits end. Source: `broker/src/webhook.ts`, `broker/src/t3client.ts`, `BLUEPRINT.md`.
+Tick function. `notifySettled(threadId, deps)` in `broker/src/webhook.ts` wakes waiting calls for that thread, and `store.getMailbox(agent.id, { directOnly: true })` decides the reply text and cursor. `parseMilestoneEvent` accepts only `thread.run_settled` with a `threadId`. In `0.1.0`, `broker/src/server.ts` (`pollOnce` and `startPolling`) runs the polling loop started by `broker/src/index.ts` using `T3Client.pollSettledThread(threadId)` and `notifySettled` on `BROKER_POLL_MS` (default `5000` ms). `T3Client.pollRunSettled(threadId, runId)` also checks `t3_thread_read` `status` and `latestRunId`. Both poll helpers need HTTP reads and return `false` in CLI fallback. No HTTP webhook receiver exists yet. On broker restart, SQLite keeps messages and receipts, pending waits end, and agents must call `irc_join` again. Source: `broker/src/webhook.ts`, `broker/src/t3client.ts`, `broker/src/server.ts`, `broker/src/index.ts`, `BLUEPRINT.md`.
 
 ## irc_roster
 
-Purpose. List registered agents.
+Purpose. List joined agents.
 
 Input. Optional `{ room?: string }`.
 

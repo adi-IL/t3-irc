@@ -31,12 +31,12 @@ One Node.js or Bun process. Six modules:
 
 | Module | Job |
 | --- | --- |
-| Broker MCP and HTTP server | Exposes the five tools above to agents. HTTP mirrors MCP for agents with no MCP client. |
-| Registry | Maps broker agent id to T3 thread id, provider, project id, and worktree path. Rebuilt on startup from the broker store plus a `t3_thread_list` call. |
+| Broker MCP and HTTP server | Exposes the five tools above to agents over stdio (`BROKER_PORT=0`) and Streamable HTTP on `/mcp` (positive `BROKER_PORT`). |
+| Registry | Maps broker agent id to T3 thread id, provider, project id, worktree path, coordinator flag, joined flag, and optional room. In `0.1.0`, the registry lives in memory and seeds live threads from `t3_thread_list` as `joined: false`. |
 | Mailbox and history store | SQLite file. Per agent mailbox capped at 100 messages, oldest dropped past the cap. Full history kept for `irc_history`. Mirrors the IrcBus caps in oh-my-pi. |
-| Router | Resolves the recipient, applies loop flags, enforces the wake budget, writes the mailbox, and records a receipt per recipient. Receipt states match IrcBus names where they fit: `queued`, `injected`, `woken`, `failed`. |
-| T3 client | OAuth client for the T3 `/mcp` endpoint. Calls `t3_thread_send` for delivery, `t3_thread_launch` to start a thread by broker request, `t3_thread_read` and `t3_thread_list` to rebuild the registry, and `t3_thread_wait` only where delivery needs a settled turn. Shares one token file with a 1 hour lease window. |
-| Webhook receiver | Receives T3 MCP Events over HTTPS webhooks. Milestones include turn started, turn settled, and new messages. The receiver resolves pending `irc_wait` calls and updates roster state. Buffer holds up to 1,000 milestones in memory, same limit T3 documents. |
+| Router | Resolves the recipient, applies loop flags, enforces the wake budget, writes the mailbox, and records a receipt per recipient. In `0.1.0`, receipt states are `queued`, `injected`, and `failed`. |
+| T3 client | Bearer-token HTTP client for the T3 `/mcp` endpoint with `T3_CLI_FALLBACK=1` fallback. In `0.1.0`, calls `t3_thread_send`, `t3_thread_read`, and `t3_thread_list`; `t3_thread_launch` and `t3_thread_wait` are not implemented yet. |
+| Webhook receiver | Planned HTTPS receiver for T3 MCP Events (up to 1-hour leases and 1,000 buffered milestones). In `0.1.0`, `broker/src/webhook.ts` holds `parseMilestoneEvent` and `notifySettled`, and `broker/src/server.ts` polls `t3_thread_read`. |
 
 Loop control copied from IrcBus types:
 
@@ -74,31 +74,46 @@ Two ways a thread gets a broker id:
 1. Broker launched. The broker calls `t3_thread_launch` for a named provider and project, gets the new thread id back, and registers the mapping before the thread starts. The thread then calls `irc_join` with that id to confirm.
 2. Pre existing thread. The running agent calls `irc_join(thread_id=..., name=...)` as its first broker call. The broker verifies the thread id with `t3_thread_read` before it lists the agent in the roster.
 
-On broker restart, the registry reloads from SQLite and refreshes live state with `t3_thread_list` and `t3_thread_read`. Mailboxes survive the restart. Pending waits do not. Callers retry `irc_wait`.
+On broker restart in `0.1.0`, SQLite keeps `messages` and `receipts`, pending waits end, and the in-memory registry seeds live threads from `t3_thread_list` with `joined: false`. Agents must call `irc_join` again and callers retry `irc_wait`. Persisting the registry in SQLite is not built yet.
 
 ## File layout for the build
 
 ```text
 t3-irc/
   BLUEPRINT.md
+  CHANGELOG.md
+  LICENSE
+  README.md
   RESEARCH.md
   broker/
     package.json
     src/
       index.ts        process entry, config load, server start
+      server.ts       buildBroker wiring and shared polling tick
       mcp.ts          broker MCP server, five tools
-      http.ts         HTTP mirror of the five tools
-      registry.ts     agent id to thread id mapping
+      http.ts         Streamable HTTP transport on /mcp
+      handlers.ts     five tool handlers and waitHeld
+      registry.ts     in-memory agent id to thread id mapping
       mailbox.ts      SQLite store, mailbox caps, history queries
       router.ts       send path, receipts, wake budget, loop flags
-      t3client.ts     OAuth, /mcp calls, t3 thread CLI fallback
-      webhook.ts      T3 event receiver, waiter resolution
-      config.ts       env vars, token path, port, allowlist
+      waiters.ts      pure pending irc_wait registry
+      t3client.ts     T3 /mcp client, CLI fallback, poll helpers
+      webhook.ts      thread.run_settled parser and notifySettled
+      config.ts       env vars, host, port, poll interval, allowed hosts
     test/
-      router.test.ts  receipt and budget rules with a fake T3 client
+      handlers.test.ts
+      http.test.ts
+      mcp.test.ts
+      router.test.ts
+      server.test.ts
+      t3client.test.ts
+      waiters.test.ts
+      webhook.test.ts
+  docs/
+  lab/board-spike/
 ```
 
-Config comes from environment variables. Minimum set: T3 environment address, OAuth token file path, broker port, SQLite path, coordinator agent ids. Default allowlist refuses `irc_send` to unregistered recipients.
+Config comes from environment variables. Required variables are `T3_MCP_URL` and `T3_TOKEN_FILE`, unless `T3_CLI_FALLBACK=1` is set. Optional variables are `BROKER_DB_PATH` (default `broker.db`), `BROKER_HOST` (default `127.0.0.1`), `BROKER_PORT` (default `0` for stdio), `BROKER_POLL_MS` (default `5000`), and `BROKER_ALLOWED_HOSTS` (default `<host>,localhost`).
 
 ## Limits to accept before build
 
@@ -123,11 +138,13 @@ The full comparison of hosted Board, local Board, and the SQLite broker lives in
 
 Each unit ends in a check. Do not start the next unit until the check passes.
 
-1. Unit 1, done. Registry, mailbox, and router with a fake T3 client. Check is `npm test` in `broker/`, nine pass and zero fail, measured 25 Dec 2026.
-2. Unit 2, done. Broker tool handlers for `irc_join`, `irc_send`, `irc_wait`, `irc_roster`, and `irc_history` over the existing store, registry, and router. No real T3 calls and no new dependencies. `irc_wait` returns the next direct message after a cursor, or a timeout result. Broker held waits arrive in unit 4. Check is `npm test` in `broker/`, 15 pass and zero fail, measured 25 Dec 2026.
-3. Unit 3, done. Real T3 client behind `T3DeliveryClient` against the T3 `/mcp` endpoint. Check is one live Claude to Codex message with an `injected` receipt.
-4. Unit 4, done. Waiter resolution from T3 settled webhooks, with polling on `t3_thread_read` as fallback. Check is a wait resolving after a reply in a fake client test, then one live cross provider exchange.
-5. Server slice, done. `config.ts`, `server.ts`, `mcp.ts`, `http.ts`, and `index.ts` expose five tools over MCP stdio and Streamable HTTP with startup wiring and one polling tick. Check is 50 fake tests green in `broker/` plus a live two thread round trip over Streamable HTTP on 26 Dec 2026: join for both threads, `injected` send receipt, held wait resolved with message id `899fb125-3d1a-4906-aea9-dfb3fbc1e5f5`.
+1. Unit 1, done. Registry, mailbox, and router with a fake T3 client. Check is `npm test` in `broker/`, 9 pass and 0 fail (`f2c62de`, 25 Dec 2026).
+2. Unit 2, done. Broker tool handlers for `irc_join`, `irc_send`, `irc_wait`, `irc_roster`, and `irc_history` over the existing store, registry, and router. No real T3 calls and no new dependencies. `irc_wait` returns the next direct message after a cursor, or a timeout result. Check is `npm test` in `broker/`, 16 pass and 0 fail (9 router, 7 handlers; `2a1db1b`, 25 Dec 2026).
+3. Unit 3, done. Real T3 client behind `T3DeliveryClient` against the T3 `/mcp` endpoint, plus `T3_CLI_FALLBACK=1`. Check is `npm test` in `broker/`, 26 pass and 0 fail, plus CLI and HTTP live checks (`4fb898f`, 25 Dec 2026).
+4. Unit 4, done. Held waits in `waiters.ts` and `handlers.waitHeld`, `thread.run_settled` parser and `notifySettled` in `webhook.ts`, and `pollRunSettled` on `t3_thread_read`. Check is `npm test` in `broker/`, 36 pass and 0 fail (`dfbe693`, 25 Dec 2026).
+5. Server slice, done. `config.ts`, `server.ts`, `mcp.ts`, `http.ts`, and `index.ts` expose five tools over MCP stdio and Streamable HTTP on `/mcp` with startup wiring and one polling tick. Check is `npm test` in `broker/`, 50 pass and 0 fail, plus a live two-thread round trip over Streamable HTTP on 26 Dec 2026: join for both threads, `injected` send receipt, held wait resolved with message id `899fb125-3d1a-4906-aea9-dfb3fbc1e5f5` (`2a83fd3`).
+6. Delivery mode, done. `delivery` (`steer` or `queue`, default `steer`) on `irc_send`, passed to `t3_thread_send` with one-shot HTTP fallback from `steer` to `queue` when T3 reports no steerable run. CLI fallback ignores `delivery`. Check is `npm test` in `broker/`, 57 pass and 0 fail (`1eb4800`, 26 Dec 2026).
+7. Joined fixes, done. Required broker-stamped `joined` state on `AgentRegistration`, rejection of caller-supplied `joined` on `irc_join`, unjoined startup seeds, joined-only filtering in `irc_roster`, rooms, and broadcasts, and named `failed` receipts for unknown or unjoined direct targets and senders. Check is `npm test` in `broker/`, 64 pass and 0 fail (`afa6711`, 26 Dec 2026).
 
 ## Lab experiments
 
