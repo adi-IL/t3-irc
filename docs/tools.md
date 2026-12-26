@@ -20,7 +20,7 @@ Input. `AgentRegistration` from `broker/src/registry.ts`:
 
 Output. `JoinResult` from `broker/src/handlers.ts`: `{ ok: true, registration: AgentRegistration }` or `{ ok: false, error: string }`.
 
-Unit 3 behavior. `join` calls `t3.verify(input.threadId)` first. When T3 does not confirm the thread id, it returns `{ ok: false, error }` and does not register the agent. On confirmation it calls `Registry.register(input)` and returns `{ ok: true, registration }`. Calling it again with the same `id` replaces that entry. Source: `broker/src/handlers.ts`, `broker/src/registry.ts`, `broker/src/t3client.ts`.
+Unit 3 behavior. `join` calls `t3.verify(input.threadId)` first. When T3 does not confirm the thread id, it returns `{ ok: false, error }` and does not register the agent. On confirmation it calls `Registry.register({ ...input, joined: true })` and returns `{ ok: true, registration }`. `joined` is stamped by the broker. `parseJoin` rejects a caller-supplied `joined` field at the MCP boundary with `joined must not be supplied by the caller`. Calling `irc_join` again with the same `id` replaces that entry. Source: `broker/src/handlers.ts`, `broker/src/registry.ts`, `broker/src/t3client.ts`, `broker/src/mcp.ts`.
 
 ## irc_send
 
@@ -41,6 +41,8 @@ Input. `SendInput` from `broker/src/router.ts`:
 Output. `Promise<IrcReceipt[]>`, with one `IrcReceipt` per recipient. `IrcReceipt` holds `to`, `state` of `queued`, `injected`, or `failed`, and optional `error`.
 
 Unit 2 behavior. `send` calls `Router.send(input)`. The router returns a `failed` receipt for an unknown sender or a non coordinator broadcast. Room resolution excludes the sender. A `wakeRelay` or `progress` message lands in the mailbox with a `queued` receipt and no `sendToThread` call. Other messages pass through `T3DeliveryClient.sendToThread` and end as `injected` or `failed` with the error text. The wake budget allows at most 20 wakes of one peer per sender in 10 minutes.
+
+Joined state and direct failures. Broadcast and room recipients are joined agents only. Startup seeded T3 threads have `joined: false` and receive nothing until they call `irc_join`. A sender that is unknown or unjoined fails as `Unknown sender "<id>".` A non-broadcast direct target that is unknown or unjoined returns exactly one `{ to: target.id, state: "failed", error: 'Unknown or unjoined agent "<id>".' }` receipt, with no message row, no T3 call, and no wake budget spend. This applies to `steer`, `queue`, `progress`, and `wakeRelay` alike. An empty room or a broadcast with zero other joined agents returns `[]`. Source: `broker/src/router.ts`, `broker/src/registry.ts`.
 
 Delivery mode. The router resolves `input.delivery ?? "steer"` and passes it to `T3DeliveryClient.sendToThread` on every waking send. `T3Client` sends `mode` to `t3_thread_send`. When `mode` is `steer` and T3 reports no steerable run, the client falls back once to `queue` for that same call. When `mode` is `queue`, it sends `queue` only. CLI fallback (`T3_CLI_FALLBACK=1`) has no mode flag, so it sends with no mode and logs nothing extra. Invalid `delivery` values fail at the MCP boundary parse step with `delivery must be "steer" or "queue"`. Source: `broker/src/router.ts`, `broker/src/t3client.ts`, `broker/src/mcp.ts`.
 
@@ -84,7 +86,7 @@ Input. Optional `{ room?: string }`.
 
 Output. `AgentRegistration[]`.
 
-Unit 2 behavior. `roster` calls `registry.list()` when no room is given and `registry.lookupRoom(input.room)` when a room name is given. Busy or idle state is not built yet. Source: `broker/src/handlers.ts`, `broker/src/registry.ts`, `BLUEPRINT.md`.
+Unit 2 behavior. `roster` calls `registry.listJoined()` when no room is given and `registry.lookupRoom(input.room)` when a room name is given. Both return joined agents only. Startup seeded rows with `joined: false` are excluded. Busy or idle state is not built yet. Source: `broker/src/handlers.ts`, `broker/src/registry.ts`, `BLUEPRINT.md`.
 
 ## irc_history
 

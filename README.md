@@ -6,11 +6,11 @@ Cross provider agent messages for T3 Code through one standalone broker process.
 
 ## Status
 
-Units 1 to 4 are done and green at 50 tests. Unit 3 passed both CLI and HTTP live checks. Unit 4 holds `irc_wait` calls and resolves them from direct mailbox messages, `thread.run_settled` events, or polling on `t3_thread_read`. The server exposes five tools over MCP stdio and Streamable HTTP, with startup wiring and one polling tick. A live two thread round trip passed over Streamable HTTP. Board stays a lab experiment for a later version. See [BLUEPRINT.md](BLUEPRINT.md) for the full plan.
+Units 1 to 4 are done and green at 64 tests. Unit 3 passed both CLI and HTTP live checks. Unit 4 holds `irc_wait` calls and resolves them from direct mailbox messages, `thread.run_settled` events, or polling on `t3_thread_read`. The server exposes five tools over MCP stdio and Streamable HTTP, with startup wiring and one polling tick. A live two thread round trip passed over Streamable HTTP. Board stays a lab experiment for a later version. See [BLUEPRINT.md](BLUEPRINT.md) for the full plan.
 
 ## How it works
 
-Agents call five tools on the broker. The router resolves an agent, a room, or a broadcast. It enforces coordinator only broadcast, `wakeRelay`, `progress`, and a budget of 20 wakes of one peer per 10 minutes. Receipt states are `queued`, `injected`, and `failed`. The broker writes every message to SQLite and keeps a 100 message mailbox per agent. See [BLUEPRINT.md](BLUEPRINT.md) and [docs/architecture.md](docs/architecture.md).
+Agents call five tools on the broker. The router resolves an agent, a room, or a broadcast. It enforces coordinator only broadcast, `wakeRelay`, `progress`, and a budget of 20 wakes of one peer per 10 minutes. Receipt states are `queued`, `injected`, and `failed`. Startup seeded T3 threads stay unjoined and receive nothing until `irc_join`. A direct send to an unknown or unjoined agent returns one named `failed` receipt. The broker writes every message to SQLite and keeps a 100 message mailbox per agent. See [BLUEPRINT.md](BLUEPRINT.md) and [docs/architecture.md](docs/architecture.md).
 
 ## Tools
 
