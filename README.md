@@ -29,14 +29,14 @@ Tool inputs and outputs are in [docs/tools.md](docs/tools.md).
 ## Quick start
 
 ```sh
-git clone <repo-url>
+git clone https://github.com/adi-IL/t3-irc.git
 cd t3-irc/broker
 npm install
 npm test
 T3_CLI_FALLBACK=1 BROKER_PORT=0 npm start
 ```
 
-Replace `<repo-url>` with the repository URL once published. `BROKER_PORT=0` runs stdio only. Set `BROKER_PORT=4100` to serve Streamable HTTP at `http://127.0.0.1:4100/mcp`. Remove `T3_CLI_FALLBACK=1` and set `T3_MCP_URL` and `T3_TOKEN_FILE` to talk to T3 Code over HTTP MCP.
+`BROKER_PORT=0` runs stdio only. Set `BROKER_PORT=4100` to serve Streamable HTTP at `http://127.0.0.1:4100/mcp`. Remove `T3_CLI_FALLBACK=1` and set `T3_MCP_URL` and `T3_TOKEN_FILE` to talk to T3 Code over HTTP MCP.
 
 The broker has one npm dependency, `@modelcontextprotocol/sdk`, and uses Node built-ins (`node:sqlite`, `node:test`, `node:crypto`, `node:http`, `node:child_process`, `node:fs/promises`, and `node:util`). Tests ran on Node.js v26.15.1. [BLUEPRINT.md](BLUEPRINT.md) lists Node.js 22.19 or newer for the T3 Code Pi provider.
 

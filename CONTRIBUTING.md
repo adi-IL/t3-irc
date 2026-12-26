@@ -7,7 +7,7 @@ Contributions to t3-IRC are welcome. Read [README.md](README.md) for project sco
 Tests ran on Node.js v26.15.1. [BLUEPRINT.md](BLUEPRINT.md) lists Node.js 22.19 or newer for the T3 Code Pi provider. The broker has zero runtime npm dependencies except `@modelcontextprotocol/sdk`, and uses Node built-ins (`node:sqlite`, `node:test`, `node:crypto`, `node:http`, `node:child_process`, `node:fs/promises`, and `node:util`).
 
 ```sh
-git clone <repo-url>
+git clone https://github.com/adi-IL/t3-irc.git
 cd t3-irc/broker
 npm install
 npm test

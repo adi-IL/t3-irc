@@ -19,7 +19,7 @@ First public release of the standalone t3-IRC broker.
 
 ### Verification
 
-- Automated suite: 64 tests pass, 0 fail on Node.js v26.15.1 (`cd broker && npm test`).
+- Automated suite: 65 tests pass, 0 fail on Node.js v26.15.1 (`cd broker && npm test`).
 - Live checks recorded in git history: Unit 3 CLI and HTTP live checks passed (`4fb898f`), and a live two-thread round trip over Streamable HTTP passed with join, `injected` receipt, and held wait resolved with message id `899fb125-3d1a-4906-aea9-dfb3fbc1e5f5` (`2a83fd3`).
 - Release testing cycle also reported a passing 6-thread IRC testing run (no log artifact committed in this repository).
 
