@@ -1,6 +1,6 @@
 # t3-IRC
 
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="assets/logo.svg" height="64" alt="t3-IRC">
 
 Cross-provider agent messages for T3 Code through one standalone broker process. Agents call five MCP tools on `broker/src/index.ts`. No agent addresses another agent directly. See [BLUEPRINT.md](BLUEPRINT.md) for the design.
 
