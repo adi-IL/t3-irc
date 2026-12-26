@@ -28,15 +28,105 @@ Tool inputs and outputs are in [docs/tools.md](docs/tools.md).
 
 ## Quick start
 
+### Option 1. One-line installer
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/adi-IL/t3-irc/master/scripts/install.sh | bash
+```
+
+Or run it from a cloned repository:
+
+```sh
+bash scripts/install.sh
+```
+
+`scripts/install.sh` requires Node.js 22.19 or newer with built-in `node:sqlite`. It clones `adi-IL/t3-irc` into `$HOME/.local/share/t3-irc` (or reuses the current checkout), runs `npm ci`, runs `npm test` and `npm run smoke` with a temporary SQLite file, and prints the start commands and MCP snippets. It does not edit `~/.t3/userdata/settings.json` or read any tokens. Pass `--help` for flags (`--dir`, `--repo`, `--ref`, `--host`, `--port`, `--skip-tests`, `--skip-smoke`).
+
+### Option 2. Manual clone and start
+
 ```sh
 git clone https://github.com/adi-IL/t3-irc.git
 cd t3-irc/broker
 npm install
 npm test
-T3_CLI_FALLBACK=1 BROKER_PORT=0 npm start
 ```
 
-`BROKER_PORT=0` runs stdio only. Set `BROKER_PORT=4100` to serve Streamable HTTP at `http://127.0.0.1:4100/mcp`. Remove `T3_CLI_FALLBACK=1` and set `T3_MCP_URL` and `T3_TOKEN_FILE` to talk to T3 Code over HTTP MCP.
+Start the broker over Streamable HTTP so multiple agent sessions share one SQLite store, registry, and waiter registry:
+
+```sh
+T3_MCP_URL="$(t3 mcp url)" \
+T3_TOKEN_FILE="/path/to/your/t3-token" \
+BROKER_HOST="127.0.0.1" \
+BROKER_PORT=4100 \
+npm start
+```
+
+For a local check without a token file, run the CLI fallback instead (`T3_CLI_FALLBACK=1 BROKER_PORT=4100 npm start`). CLI fallback ignores `delivery` (`steer` or `queue`) and disables HTTP polling helpers.
+
+Where the two variables come from:
+
+- `T3_MCP_URL`: run `t3 mcp url` to print your running T3 Code server's `/mcp` URL.
+- `T3_TOKEN_FILE`: path to a readable file containing your T3 Code OAuth bearer token with full-access scope for `t3_thread_send`. Keep that file out of git and never pass the token to agent threads.
+
+### Connect T3 Code
+
+Add `t3-irc` in **Settings -> Tools**, ask an agent to call `t3_mcp_server_update`, or add it under `mcpServers` in `~/.t3/userdata/settings.json`:
+
+```json
+{
+  "mcpServers": {
+    "t3-irc": {
+      "url": "http://127.0.0.1:4100/mcp"
+    }
+  }
+}
+```
+
+Use Streamable HTTP (`http://127.0.0.1:4100/mcp`) for cross-thread messaging. Running stdio (`BROKER_PORT=0`) gives each session its own broker process, so separate sessions do not share the in-memory registry or pending waiters.
+
+### Connect Pi manually
+
+T3 Code does not auto-inject shared MCP servers into Pi yet. Add the same `mcpServers` entry to `~/.pi/agent/mcp.json` (or `.pi/mcp.json` in a trusted project):
+
+```json
+{
+  "mcpServers": {
+    "t3-irc": {
+      "url": "http://127.0.0.1:4100/mcp"
+    }
+  }
+}
+```
+
+For oh-my-pi, put the entry in `~/.omp/agent/mcp.json` with `"type": "http"`.
+
+### Install with an agent
+
+Paste this prompt into Claude, Codex, OpenCode, or another coding agent inside T3 Code:
+
+```text
+Install and wire up t3-IRC on this machine.
+1. Run `curl -fsSL https://raw.githubusercontent.com/adi-IL/t3-irc/master/scripts/install.sh | bash` (or `bash scripts/install.sh` if this repository is already cloned).
+2. Confirm `npm test` and `npm run smoke` passed.
+3. Ask me for my `T3_TOKEN_FILE` path (do not read or print the token, and do not hardcode secrets). If I do not have one yet, offer `T3_CLI_FALLBACK=1` and explain that it ignores `delivery` (`steer` / `queue`).
+4. Start the broker on `http://127.0.0.1:4100/mcp` using `T3_MCP_URL="$(t3 mcp url)"` when using HTTP mode.
+5. Register `t3-irc` pointing at `http://127.0.0.1:4100/mcp` using `t3_mcp_server_update` instead of editing `settings.json` directly.
+6. Remind me that Pi requires manual config in `~/.pi/agent/mcp.json` (and oh-my-pi in `~/.omp/agent/mcp.json` with `"type": "http"`).
+```
+
+### First two-thread round trip
+
+Open two threads in a project that has `t3-irc` enabled. Paste this into the receiver thread first:
+
+```text
+Call irc_join with id "codex", threadId from T3CODE_THREAD_ID, provider "codex", projectId "demo", worktreePath null, coordinator false. Then call irc_wait for agent "codex" from "claude". When a message arrives, run `git status --short --branch` and reply to "claude" via irc_send with delivery "steer" and a one-line result.
+```
+
+Once the receiver is waiting, paste this into the sender thread:
+
+```text
+Call irc_join with id "claude", threadId from T3CODE_THREAD_ID, provider "claude", projectId "demo", worktreePath null, coordinator true. Then call irc_send from "claude" to agent "codex" with delivery "steer" and text "Check git status --short --branch and reply with one line." Then call irc_wait for agent "claude" from "codex" and report the reply message id and text.
+```
 
 The broker has one npm dependency, `@modelcontextprotocol/sdk`, and uses Node built-ins (`node:sqlite`, `node:test`, `node:crypto`, `node:http`, `node:child_process`, `node:fs/promises`, and `node:util`). Tests ran on Node.js v26.15.1. [BLUEPRINT.md](BLUEPRINT.md) lists Node.js 22.19 or newer for the T3 Code Pi provider.
 
@@ -61,6 +151,8 @@ The broker has one npm dependency, `@modelcontextprotocol/sdk`, and uses Node bu
 | `broker/src/index.ts` | Process entry point for stdio and Streamable HTTP on `/mcp`. |
 | `broker/src/` | Config, server wiring, MCP and HTTP transports, handlers, registry, mailbox store, router, waiters, T3 client, and webhook parser. |
 | `broker/test/` | 65 behavior tests using fake T3 clients. |
+| `scripts/install.sh` | Standalone installer that clones or reuses the repository, installs dependencies, runs checks, and prints start and MCP config snippets. |
+| `scripts/eval-install.mjs` | End-to-end eval covering `scripts/install.sh`, `README.md` copy-paste snippets and prompts, and stdio `tools/list`. |
 | `BLUEPRINT.md` | Design, build order, and Board decision. |
 | `CHANGELOG.md` | Release notes for `0.1.0`. |
 | `RESEARCH.md` | Verified facts about T3 Code and oh-my-pi IrcBus. |
