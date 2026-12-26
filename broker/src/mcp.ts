@@ -136,7 +136,7 @@ function parseJoin(args: Record<string, unknown>): JoinInput {
 		throw new Error("worktreePath must be a string or null");
 	}
 	if (typeof args.coordinator !== "boolean") throw new Error("coordinator must be a boolean");
-	const record: AgentRegistration = {
+	const record: JoinInput = {
 		id: requiredString(args.id, "id"),
 		threadId: requiredString(args.threadId, "threadId"),
 		provider: requiredString(args.provider, "provider"),
