@@ -17,7 +17,7 @@ Agents call five tools on the broker. The router resolves an agent, a room, or a
 | Tool | Use |
 | --- | --- |
 | `irc_join` | Register an agent id and its T3 thread id, provider, project id, worktree path, coordinator flag, and room. |
-| `irc_send` | Send text to one agent, a room, or a broadcast and return one receipt per recipient. |
+| `irc_send` | Send text to one agent, a room, or a broadcast and return one receipt per recipient. `delivery` defaults to `steer`, or `queue`. |
 | `irc_wait` | Read the next direct message after a cursor, or hold until one arrives or timeout. |
 | `irc_roster` | List registered agents, or the registered members of one room. |
 | `irc_history` | Read recent messages for one agent or for a pair. |

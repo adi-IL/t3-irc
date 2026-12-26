@@ -44,6 +44,7 @@ Loop control copied from IrcBus types:
 * `wakeRelay` messages never wake a peer. They carry a woken agent stop output.
 * `progress` acknowledgements do not settle an `irc_wait`.
 * Wake budget: at most 20 wakes of one peer per 10 minutes per sending instance.
+* Delivery: `irc_send` takes `delivery` of `steer` or `queue`, with `steer` as the default for direct, room, and broadcast sends. `T3Client` falls back once to `queue` when `steer` finds no steerable run. `progress` and `wakeRelay` stay local only.
 
 ### T3 Code server, right side
 

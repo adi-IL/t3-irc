@@ -36,10 +36,13 @@ Input. `SendInput` from `broker/src/router.ts`:
 | `broadcast` | `boolean?` | Reach every registered agent except the sender. Requires `coordinator: true`. |
 | `wakeRelay` | `boolean?` | Carry woken agent stop output without waking a peer. |
 | `progress` | `boolean?` | Carry an acknowledgement that does not settle a wait. |
+| `delivery` | `"steer" \| "queue"?` | Delivery priority. Defaults to `steer`. Direct, room, and broadcast all respect this choice. |
 
 Output. `Promise<IrcReceipt[]>`, with one `IrcReceipt` per recipient. `IrcReceipt` holds `to`, `state` of `queued`, `injected`, or `failed`, and optional `error`.
 
-Unit 2 behavior. `send` calls `Router.send(input)`. The router returns a `failed` receipt for an unknown sender or a non coordinator broadcast. Room resolution excludes the sender. A `wakeRelay` or `progress` message lands in the mailbox with a `queued` receipt and no `sendToThread` call. Other messages pass through `T3DeliveryClient.sendToThread` and end as `injected` or `failed` with the error text. The wake budget allows at most 20 wakes of one peer per sender in 10 minutes. Source: `broker/src/handlers.ts`, `broker/src/router.ts`, `broker/src/mailbox.ts`.
+Unit 2 behavior. `send` calls `Router.send(input)`. The router returns a `failed` receipt for an unknown sender or a non coordinator broadcast. Room resolution excludes the sender. A `wakeRelay` or `progress` message lands in the mailbox with a `queued` receipt and no `sendToThread` call. Other messages pass through `T3DeliveryClient.sendToThread` and end as `injected` or `failed` with the error text. The wake budget allows at most 20 wakes of one peer per sender in 10 minutes.
+
+Delivery mode. The router resolves `input.delivery ?? "steer"` and passes it to `T3DeliveryClient.sendToThread` on every waking send. `T3Client` sends `mode` to `t3_thread_send`. When `mode` is `steer` and T3 reports no steerable run, the client falls back once to `queue` for that same call. When `mode` is `queue`, it sends `queue` only. CLI fallback (`T3_CLI_FALLBACK=1`) has no mode flag, so it sends with no mode and logs nothing extra. Invalid `delivery` values fail at the MCP boundary parse step with `delivery must be "steer" or "queue"`. Source: `broker/src/router.ts`, `broker/src/t3client.ts`, `broker/src/mcp.ts`.
 
 ## irc_wait
 
