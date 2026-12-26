@@ -268,3 +268,113 @@ test("progress and wakeRelay reach no client in either delivery mode", async t =
 	}
 	assert.equal(t3.calls.length, 0);
 });
+
+test("coordinator broadcast and room sends reach joined agents only", async t => {
+	const { store, registry, t3, router } = setup(t);
+	registry.register(agent("seed", { room: "ops", joined: false }));
+
+	const broadcast = await router.send({
+		from: "alice",
+		target: { kind: "agent", id: "bob" },
+		text: "all joined",
+		broadcast: true,
+	});
+	assert.deepEqual(
+		broadcast.map(receipt => [receipt.to, receipt.state]),
+		[["bob", "injected"], ["carol", "injected"], ["dave", "injected"]],
+	);
+
+	const room = await router.send({
+		from: "alice",
+		target: { kind: "room", name: "ops" },
+		text: "room joined",
+	});
+	assert.deepEqual(
+		room.map(receipt => [receipt.to, receipt.state]),
+		[["bob", "injected"], ["carol", "injected"]],
+	);
+	assert.equal(store.getMailbox("seed").length, 0);
+	assert.equal(t3.calls.some(call => call.body.includes("seed")), false);
+});
+
+test("direct to unknown or seeded unjoined agent returns one named failed receipt", async t => {
+	const { store, registry, t3, router } = setup(t);
+	registry.register(agent("seed", { joined: false }));
+
+	for (const targetId of ["no-such-agent", "seed"]) {
+		const receipts = await router.send({
+			from: "alice",
+			target: { kind: "agent", id: targetId },
+			text: "hello",
+		});
+		assert.deepEqual(receipts, [{
+			to: targetId,
+			state: "failed",
+			error: `Unknown or unjoined agent "${targetId}".`,
+		}]);
+	}
+	assert.equal(store.getHistoryByAgent("alice").length, 0);
+	assert.equal(store.getMailbox("seed").length, 0);
+	assert.equal(t3.calls.length, 0);
+});
+
+test("progress and wakeRelay to an unjoined direct target fail by name", async t => {
+	const { registry, t3, router } = setup(t);
+	registry.register(agent("seed", { joined: false }));
+
+	for (const flag of ["progress", "wakeRelay"] as const) {
+		const receipts = await router.send({
+			from: "alice",
+			target: { kind: "agent", id: "seed" },
+			text: "local note",
+			[flag]: true,
+		});
+		assert.deepEqual(receipts, [{
+			to: "seed",
+			state: "failed",
+			error: 'Unknown or unjoined agent "seed".',
+		}]);
+	}
+	assert.equal(t3.calls.length, 0);
+});
+
+test("unjoined sender fails as unknown sender", async t => {
+	const { registry, t3, router } = setup(t);
+	registry.register(agent("seed", { joined: false }));
+
+	const direct = await router.send({
+		from: "seed",
+		target: { kind: "agent", id: "bob" },
+		text: "hello",
+	});
+	assert.deepEqual(direct, [{ to: "bob", state: "failed", error: 'Unknown sender "seed".' }]);
+
+	const none = await router.send({
+		from: "seed",
+		target: { kind: "room", name: "empty-room" },
+		text: "hello",
+	});
+	assert.deepEqual(none, [{ to: "seed", state: "failed", error: 'Unknown sender "seed".' }]);
+	assert.equal(t3.calls.length, 0);
+});
+
+test("joined direct steer and queue sends still pass", async t => {
+	const { t3, router } = setup(t);
+
+	const steer = await router.send({
+		from: "alice",
+		target: { kind: "agent", id: "bob" },
+		text: "steer note",
+		delivery: "steer",
+	});
+	const queue = await router.send({
+		from: "alice",
+		target: { kind: "agent", id: "bob" },
+		text: "queue note",
+		delivery: "queue",
+	});
+
+	assert.deepEqual(steer, [{ to: "bob", state: "injected" }]);
+	assert.deepEqual(queue, [{ to: "bob", state: "injected" }]);
+	assert.deepEqual(t3.calls.map(call => call.mode), ["steer", "queue"]);
+});

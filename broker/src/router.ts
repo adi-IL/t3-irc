@@ -73,18 +73,31 @@ export class Router {
 	}
 
 	async send(input: SendInput): Promise<IrcReceipt[]> {
-		const recipients = this.#resolveRecipients(input);
 		const sender = this.#registry.lookup(input.from);
-		if (recipients.length === 0) {
-			return sender ? [] : [{ to: input.from, state: "failed", error: `Unknown sender "${input.from}".` }];
-		}
-		if (!sender) {
+		if (!sender?.joined) {
+			const recipients = this.#resolveRecipients(input);
+			if (recipients.length === 0) {
+				return [{ to: input.from, state: "failed", error: `Unknown sender "${input.from}".` }];
+			}
 			return recipients.map(recipient => ({
 				to: recipient.id,
 				state: "failed",
 				error: `Unknown sender "${input.from}".`,
 			}));
 		}
+
+		if (!input.broadcast && input.target.kind === "agent") {
+			const target = this.#registry.lookup(input.target.id);
+			if (!target?.joined) {
+				return [{
+					to: input.target.id,
+					state: "failed",
+					error: `Unknown or unjoined agent "${input.target.id}".`,
+				}];
+			}
+		}
+
+		const recipients = this.#resolveRecipients(input);
 		if (input.broadcast && !sender.coordinator) {
 			return recipients.map(recipient => ({
 				to: recipient.id,
@@ -93,6 +106,7 @@ export class Router {
 			}));
 		}
 
+		// An empty room or a broadcast with zero other joined agents returns no receipts.
 		const receipts: IrcReceipt[] = [];
 		for (const recipient of recipients) {
 			receipts.push(await this.#deliver(input, recipient));
@@ -102,13 +116,13 @@ export class Router {
 
 	#resolveRecipients(input: SendInput): AgentRegistration[] {
 		if (input.broadcast) {
-			return this.#registry.list().filter(agent => agent.id !== input.from);
+			return this.#registry.listJoined().filter(agent => agent.id !== input.from);
 		}
 		if (input.target.kind === "room") {
 			return this.#registry.lookupRoom(input.target.name).filter(agent => agent.id !== input.from);
 		}
 		const agent = this.#registry.lookup(input.target.id);
-		return agent ? [agent] : [];
+		return agent?.joined ? [agent] : [];
 	}
 
 	async #deliver(input: SendInput, recipient: AgentRegistration): Promise<IrcReceipt> {
