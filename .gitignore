@@ -1,3 +1,12 @@
 node_modules/
-broker/*.db
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
 .board/
+.env
+.env.*
+*.log
+.DS_Store

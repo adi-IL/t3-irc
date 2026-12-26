@@ -1,6 +1,8 @@
 {
   "name": "t3-irc-broker",
   "version": "0.1.0",
+  "description": "Cross-provider agent messaging broker for T3 Code.",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
