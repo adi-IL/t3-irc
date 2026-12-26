@@ -1,19 +1,10 @@
 # Development
 
-## Run the tests
+Setup, project map, workflow, and pull request steps live in [CONTRIBUTING.md](../CONTRIBUTING.md). This page tracks build order checks, broker constants, and T3 Code facts.
 
-From the repo root:
+## Current test check
 
-```sh
-cd broker
-npm test
-```
-
-`npm test` runs `node --test test/*.test.ts`. The broker has one npm dependency, `@modelcontextprotocol/sdk`, and uses Node built-ins (`node:sqlite`, `node:test`, `node:crypto`, `node:http`, `node:child_process`, `node:fs/promises`, and `node:util`). The suite was run on Node.js v26.15.1. `BLUEPRINT.md` lists Node.js 22.19 or newer for the T3 Code Pi provider.
-
-`npm start` runs `node src/index.ts`. `BROKER_PORT=0` uses stdio only; a positive port serves Streamable HTTP on `127.0.0.1` at `/mcp`.
-
-The current check is 64 tests, 64 pass, 0 fail. Test files cover receipts, the 100 message mailbox cap, coordinator broadcast, loop flags, the wake budget, all five tool handlers, held waits, the T3 client, delivery mode and steer-to-queue fallback, joined gating and named direct failures, webhook parsing, config, server wiring, MCP stdio, and Streamable HTTP. All tests inject fake T3 clients, so no live T3 call happens in the suite.
+The current check is 64 tests, 64 pass, 0 fail (`cd broker && npm test`, run on Node.js v26.15.1). All tests inject fake T3 clients, so no live T3 call happens in the suite.
 
 ## Build order and checks
 
