@@ -151,8 +151,13 @@ async function testStdioToolsList() {
         resolveExit({ code, signal });
       });
     });
-    assert.equal(exit.code, 0, `expected exit 0, got code=${exit.code} signal=${exit.signal}`);
-    assert.equal(exit.signal, null, `expected null signal, got ${exit.signal}`);
+    if (process.platform === "win32") {
+      assert.equal(exit.code, null, `expected null exit code after win32 SIGTERM, got code=${exit.code} signal=${exit.signal}`);
+      assert.equal(exit.signal, "SIGTERM", `expected SIGTERM signal on win32 shutdown, got code=${exit.code} signal=${exit.signal}`);
+    } else {
+      assert.equal(exit.code, 0, `expected exit 0, got code=${exit.code} signal=${exit.signal}`);
+      assert.equal(exit.signal, null, `expected null signal, got ${exit.signal}`);
+    }
     return `tools=${tools.join(",")}`;
   } finally {
     if (child.exitCode === null && child.signalCode === null) {

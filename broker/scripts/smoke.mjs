@@ -189,8 +189,14 @@ try {
 	console.log(`tools/list: ok tools=${toolNames.join(",")}`);
 
 	const exit = await stopChild();
-	assert.equal(exit.code, 0, `expected clean exit code 0 after SIGTERM, got code=${exit.code} signal=${exit.signal}`);
-	assert.equal(exit.signal, null, `expected null signal after clean SIGTERM shutdown, got ${exit.signal}`);
+	if (process.platform === "win32") {
+		// On Windows, child.kill("SIGTERM") terminates the process without running JS signal handlers.
+		assert.equal(exit.code, null, `expected null exit code after win32 SIGTERM, got code=${exit.code} signal=${exit.signal}`);
+		assert.equal(exit.signal, "SIGTERM", `expected SIGTERM signal on win32 shutdown, got code=${exit.code} signal=${exit.signal}`);
+	} else {
+		assert.equal(exit.code, 0, `expected clean exit code 0 after SIGTERM, got code=${exit.code} signal=${exit.signal}`);
+		assert.equal(exit.signal, null, `expected null signal after clean SIGTERM shutdown, got ${exit.signal}`);
+	}
 	console.log(`shutdown: ok code=${exit.code} signal=${exit.signal}`);
 } finally {
 	if (child.exitCode === null && child.signalCode === null) {
