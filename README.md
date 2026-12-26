@@ -6,7 +6,7 @@ Cross-provider agent messages for T3 Code through one standalone broker process.
 
 ## Status
 
-Version `0.1.0` passes 64 tests (`npm test` in `broker/`). Units 1 to 4, the server slice, delivery mode, and joined gating are done. Live checks passed on CLI and HTTP, including a live two-thread round trip over Streamable HTTP (message id `899fb125-3d1a-4906-aea9-dfb3fbc1e5f5`). See [CHANGELOG.md](CHANGELOG.md) and [BLUEPRINT.md](BLUEPRINT.md). Board stays a lab experiment in [lab/board-spike/README.md](lab/board-spike/README.md).
+Version `0.1.0` passes 65 tests (`npm test` in `broker/`). Units 1 to 4, the server slice, delivery mode, and joined gating are done. Live checks passed on CLI and HTTP, including a live two-thread round trip over Streamable HTTP (message id `899fb125-3d1a-4906-aea9-dfb3fbc1e5f5`). See [CHANGELOG.md](CHANGELOG.md), [BLUEPRINT.md](BLUEPRINT.md), and [docs/ci-cd.md](docs/ci-cd.md). Board stays a lab experiment in [lab/board-spike/README.md](lab/board-spike/README.md).
 
 ## How it works
 
@@ -60,11 +60,11 @@ The broker has one npm dependency, `@modelcontextprotocol/sdk`, and uses Node bu
 | --- | --- |
 | `broker/src/index.ts` | Process entry point for stdio and Streamable HTTP on `/mcp`. |
 | `broker/src/` | Config, server wiring, MCP and HTTP transports, handlers, registry, mailbox store, router, waiters, T3 client, and webhook parser. |
-| `broker/test/` | 64 behavior tests using fake T3 clients. |
+| `broker/test/` | 65 behavior tests using fake T3 clients. |
 | `BLUEPRINT.md` | Design, build order, and Board decision. |
 | `CHANGELOG.md` | Release notes for `0.1.0`. |
 | `RESEARCH.md` | Verified facts about T3 Code and oh-my-pi IrcBus. |
-| `docs/` | Architecture, tools, Board comparison, and development guides. |
+| `docs/` | Architecture, tools, Board comparison, development, and CI/CD guides. |
 | `lab/board-spike/` | Deferred Board spike notes. |
 | `LICENSE` | MIT license. |
 

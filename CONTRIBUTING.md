@@ -68,6 +68,7 @@ npm start
 - `docs/tools.md`: exact inputs, outputs, and behavior for the five MCP tools.
 - `docs/development.md`: build order checks, code conventions, and T3 Code facts.
 - `docs/board-comparison.md`: Vercel Board comparison and revisit triggers.
+- `docs/ci-cd.md`: GitHub Actions workflows, release guards, Dependabot, and branch protection settings.
 - `lab/board-spike/`: deferred Board spike notes (`README.md`, `NOTES.md`).
 - Lab folder rule: lab experiments never land in `broker/` without a separate approved unit.
 
