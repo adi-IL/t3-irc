@@ -2,8 +2,10 @@ import { MailboxStore, type IrcReceipt } from "./mailbox.ts";
 import { Registry, type AgentRegistration } from "./registry.ts";
 import type { WaiterRegistry } from "./waiters.ts";
 
+export type DeliveryMode = "steer" | "queue";
+
 export interface T3DeliveryClient {
-	sendToThread(threadId: string, body: string): Promise<void>;
+	sendToThread(threadId: string, body: string, mode?: DeliveryMode): Promise<void>;
 }
 
 export type SendTarget =
@@ -17,6 +19,7 @@ export interface SendInput {
 	broadcast?: boolean;
 	wakeRelay?: boolean;
 	progress?: boolean;
+	delivery?: DeliveryMode;
 }
 
 export interface RouterDeps {
@@ -138,7 +141,7 @@ export class Router {
 		}
 
 		try {
-			await this.#t3.sendToThread(recipient.threadId, `${input.from}: ${input.text}`);
+			await this.#t3.sendToThread(recipient.threadId, `${input.from}: ${input.text}`, input.delivery ?? "steer");
 			this.#store.recordReceipt(message.id, recipient.id, "injected", this.#now());
 			return { to: recipient.id, state: "injected" };
 		} catch (error) {

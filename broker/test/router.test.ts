@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { MailboxStore } from "../src/mailbox.ts";
 import { Registry, type AgentRegistration } from "../src/registry.ts";
-import { Router, type T3DeliveryClient } from "../src/router.ts";
+import { Router, type DeliveryMode, type T3DeliveryClient } from "../src/router.ts";
 
 class FakeT3Client implements T3DeliveryClient {
-	readonly calls: { threadId: string; body: string }[] = [];
+	readonly calls: { threadId: string; body: string; mode?: DeliveryMode }[] = [];
 	failWith: Error | null = null;
 
-	async sendToThread(threadId: string, body: string): Promise<void> {
-		this.calls.push({ threadId, body });
+	async sendToThread(threadId: string, body: string, mode?: DeliveryMode): Promise<void> {
+		this.calls.push({ threadId, body, mode });
 		if (this.failWith) throw this.failWith;
 	}
 }
@@ -59,7 +59,7 @@ test("queued then injected records both receipt states and delivers to the T3 th
 	});
 
 	assert.deepEqual(receipts, [{ to: "bob", state: "injected" }]);
-	assert.deepEqual(t3.calls, [{ threadId: "thread-bob", body: "alice: hello bob" }]);
+	assert.deepEqual(t3.calls, [{ threadId: "thread-bob", body: "alice: hello bob", mode: "steer" }]);
 	const mailbox = store.getMailbox("bob");
 	assert.equal(mailbox.length, 1);
 	assert.equal(mailbox[0].from, "alice");
@@ -236,4 +236,34 @@ test("progress messages do not settle a wait", async t => {
 	assert.equal(t3.calls.length, 0);
 	assert.equal(store.getMailbox("bob").length, 1);
 	assert.deepEqual(store.getMailbox("bob", { directOnly: true }), []);
+});
+
+test("default delivery mode is steer and explicit queue is passed through", async t => {
+	const { t3, router } = setup(t);
+
+	await router.send({ from: "alice", target: { kind: "agent", id: "bob" }, text: "first" });
+	await router.send({ from: "alice", target: { kind: "agent", id: "bob" }, text: "second", delivery: "queue" });
+
+	assert.deepEqual(t3.calls.map(call => [call.body, call.mode]), [
+		["alice: first", "steer"],
+		["alice: second", "queue"],
+	]);
+});
+
+test("progress and wakeRelay reach no client in either delivery mode", async t => {
+	const { t3, router } = setup(t);
+
+	for (const delivery of ["steer", "queue"] as const) {
+		for (const flag of ["progress", "wakeRelay"] as const) {
+			const receipts = await router.send({
+				from: "alice",
+				target: { kind: "agent", id: "bob" },
+				text: `${flag} ${delivery}`,
+				delivery,
+				[flag]: true,
+			});
+			assert.deepEqual(receipts, [{ to: "bob", state: "queued" }]);
+		}
+	}
+	assert.equal(t3.calls.length, 0);
 });

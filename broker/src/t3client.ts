@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import type { AgentRegistration, Registry } from "./registry.ts";
-import type { T3DeliveryClient } from "./router.ts";
+import type { DeliveryMode, T3DeliveryClient } from "./router.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -134,12 +134,23 @@ export class T3Client implements T3DeliveryClient {
 		this.#timeoutMs = options.timeoutMs ?? T3_TIMEOUT_MS;
 	}
 
-	async sendToThread(threadId: string, body: string): Promise<void> {
+	async sendToThread(threadId: string, body: string, mode: DeliveryMode = "steer"): Promise<void> {
 		if (this.#cliFallback) {
 			await this.#runCli(["thread", "send", threadId, body]);
 			return;
 		}
-		await this.#callTool("t3_thread_send", { threadId, message: body });
+		if (mode === "steer") {
+			try {
+				await this.#callTool("t3_thread_send", { threadId, message: body, mode });
+				return;
+			} catch (error) {
+				const reason = error instanceof Error ? error.message : String(error);
+				if (!/no running turn that can be steered|no steerable run|thread_not_sendable/i.test(reason)) {
+					throw error;
+				}
+			}
+		}
+		await this.#callTool("t3_thread_send", { threadId, message: body, mode: "queue" });
 	}
 
 	async verify(threadId: string): Promise<boolean> {

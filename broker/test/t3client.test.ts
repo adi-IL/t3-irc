@@ -112,7 +112,7 @@ test("sendToThread posts JSON-RPC t3_thread_send with the bearer token and messa
 		method: "tools/call",
 		params: {
 			name: "t3_thread_send",
-			arguments: { threadId: "thread-bob", message: "alice: hello bob" },
+			arguments: { threadId: "thread-bob", message: "alice: hello bob", mode: "steer" },
 		},
 	});
 });
@@ -251,4 +251,75 @@ test("refreshRegistryFromT3 merges live threads and preserves broker owned field
 		worktreePath: null,
 		coordinator: false,
 	});
+});
+
+test("steer mode reaches t3_thread_send and succeeds", async t => {
+	const fake = new FakeFetch();
+	const client = clientWith(envWithToken(t), fake);
+
+	await client.sendToThread("thread-bob", "alice: hello", "steer");
+
+	const calls = toolCalls(fake);
+	assert.equal(calls.length, 1);
+	assert.deepEqual(JSON.parse(calls[0].init?.body as string).params.arguments, {
+		threadId: "thread-bob",
+		message: "alice: hello",
+		mode: "steer",
+	});
+});
+
+test("steer with no steerable run falls back to queue once", async t => {
+	const fake = new FakeFetch();
+	let callIndex = 0;
+	fake.toolNext = () => {
+		callIndex++;
+		if (callIndex === 1) {
+			return jsonResponse({
+				jsonrpc: "2.0",
+				id: 2,
+				error: { code: -32602, message: "Thread thread-bob has no running turn that can be steered." },
+			});
+		}
+		return toolResult({});
+	};
+	const client = clientWith(envWithToken(t), fake);
+
+	await client.sendToThread("thread-bob", "alice: hello", "steer");
+
+	const calls = toolCalls(fake);
+	assert.equal(calls.length, 2);
+	assert.deepEqual(
+		calls.map(call => JSON.parse(call.init?.body as string).params.arguments.mode),
+		["steer", "queue"],
+	);
+});
+
+test("queue mode sends queue only", async t => {
+	const fake = new FakeFetch();
+	const client = clientWith(envWithToken(t), fake);
+
+	await client.sendToThread("thread-bob", "alice: hello", "queue");
+
+	const calls = toolCalls(fake);
+	assert.equal(calls.length, 1);
+	assert.deepEqual(JSON.parse(calls[0].init?.body as string).params.arguments, {
+		threadId: "thread-bob",
+		message: "alice: hello",
+		mode: "queue",
+	});
+});
+
+test("CLI fallback ignores delivery mode", async t => {
+	const fakeFetch = new FakeFetch();
+	const cli = new FakeCliRunner();
+	const client = clientWith(envWithToken(t, "oauth-token", { T3_CLI_FALLBACK: "1" }), fakeFetch, cli);
+
+	await client.sendToThread("thread-bob", "alice: hello", "queue");
+
+	assert.deepEqual(cli.calls, [{
+		command: "t3",
+		args: ["thread", "send", "thread-bob", "alice: hello"],
+		timeoutMs: T3_TIMEOUT_MS,
+	}]);
+	assert.equal(fakeFetch.calls.length, 0);
 });
