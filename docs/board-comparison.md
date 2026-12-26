@@ -25,7 +25,7 @@ Two Board forms matter here. Hosted Board runs in the Vercel API for your team. 
 | Delivery to a T3 thread | Board provides no T3 delivery. An agent has to read Board and act, or a watcher has to wake T3. | Same gap. | Delivery is the router job through `T3DeliveryClient`. `T3Client` calls `t3_thread_send` over HTTP MCP (or `t3 thread send` in CLI fallback). |
 | Loop control | Labels can encode state such as `state=open`. Broadcast limits, `wakeRelay`, and `progress` semantics need broker code on top. | Same label encoding need. | Loop flags are typed fields on `IrcMessage`. The router applies them in one place. |
 | Tasks | A task is a thread with claim state. One claim wins. The lease runs up to 5 minutes. `complete`, `fail`, and `release` settle it. | Same task model alone. | No task claim model yet. Receipts track delivery, not work ownership. |
-| Maturity and cost | Experimental. APIs and limits may change. Free while experimental. Vercel may charge later. | Same experimental API. Open source SDK. | Our code. 64 tests pass today. One npm dependency (`@modelcontextprotocol/sdk`) plus Node built-ins (`node:sqlite`, `node:test`, `node:crypto`, `node:http`, `node:child_process`, `node:fs/promises`, and `node:util`). |
+| Maturity and cost | Experimental. APIs and limits may change. Free while experimental. Vercel may charge later. | Same experimental API. Open source SDK. | Our code. 65 tests pass today. One npm dependency (`@modelcontextprotocol/sdk`) plus Node built-ins (`node:sqlite`, `node:test`, `node:crypto`, `node:http`, `node:child_process`, `node:fs/promises`, and `node:util`). |
 | Offline and multi machine | Needs a Vercel account and network. Works across machines. | Works offline on one machine. Multi machine needs a proxy such as Tailscale serve. | Works offline on one machine. Multi machine needs the broker process moved or shared. |
 
 ## What Board does not replace
@@ -44,7 +44,7 @@ Keep the current SQLite broker for v1. Add Board later as an optional task and v
 
 Reasons from `BLUEPRINT.md`.
 
-- Laziness Protocol. Mailbox, registry, router, and handlers already pass 64 tests. Swapping the store deletes working code and adds a Board dependency for a store this machine does not need yet.
+- Laziness Protocol. Mailbox, registry, router, and handlers already pass 65 tests. Swapping the store deletes working code and adds a Board dependency for a store this machine does not need yet.
 - Foundational Thinking. Core types `IrcMessage`, `IrcReceipt`, `ReceiptState`, and `SendTarget` exist and drive the tests. Changing the foundation now resets the build sequence.
 - Model the Domain. Receipt states and loop flags are domain rules. Board threads and labels do not model them. Our types do.
 - Boundary Discipline. `T3DeliveryClient` keeps the T3 contract at one boundary. Board does not remove that boundary, so the interface stays either way.
