@@ -4,7 +4,7 @@ Setup, project map, workflow, and pull request steps live in [CONTRIBUTING.md](.
 
 ## Current test check
 
-The current check is 64 tests, 64 pass, 0 fail (`cd broker && npm test`, run on Node.js v26.15.1). All tests inject fake T3 clients, so no live T3 call happens in the suite.
+The current check is 65 tests, 65 pass, 0 fail (`cd broker && npm test`, run on Node.js v26.15.1). All tests inject fake T3 clients, so no live T3 call happens in the suite.
 
 ## Build order and checks
 

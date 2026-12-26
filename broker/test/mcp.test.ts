@@ -73,6 +73,15 @@ test("MCP server lists exactly the five broker tools", async t => {
 	assert.match(send?.description ?? "", /steer is the default/);
 });
 
+test("MCP irc_roster description lists joined agents", async t => {
+	const { client } = await setup(t);
+	const { tools } = await client.listTools();
+	const roster = tools.find(tool => tool.name === "irc_roster");
+
+	assert.match(roster?.description ?? "", /joined agents/i);
+	assert.doesNotMatch(roster?.description ?? "", /registered agents/i);
+});
+
 test("MCP round trip registers both agents, sends, and resolves a held wait", async t => {
 	const { fake, client } = await setup(t);
 
