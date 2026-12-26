@@ -7,7 +7,9 @@
   "type": "module",
   "scripts": {
     "start": "node src/index.ts",
-    "test": "node --test test/*.test.ts"
+    "test": "node --test test/*.test.ts",
+    "check": "npm test",
+    "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3"
