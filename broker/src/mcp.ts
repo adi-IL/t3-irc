@@ -25,10 +25,11 @@ const TOOLS = [
 	},
 	{
 		name: "irc_send",
-		description: "Send a message to an agent, a room, or a broadcast.",
+		description: "Send a message to an agent, a room, or a broadcast. steer is the default delivery mode.",
 		inputSchema: {
 			type: "object",
 			properties: {
+				delivery: { type: "string", enum: ["steer", "queue"] },
 				from: { type: "string" },
 				target: {
 					oneOf: [
@@ -148,6 +149,12 @@ function parseJoin(args: Record<string, unknown>): AgentRegistration {
 	return record;
 }
 
+function optionalDelivery(value: unknown, name: string): SendInput["delivery"] {
+	if (value === undefined) return undefined;
+	if (value !== "steer" && value !== "queue") throw new Error(`${name} must be "steer" or "queue"`);
+	return value;
+}
+
 function parseSend(args: Record<string, unknown>): SendInput {
 	const target = asObject(args.target, "target");
 	let parsedTarget: SendInput["target"];
@@ -169,6 +176,8 @@ function parseSend(args: Record<string, unknown>): SendInput {
 	if (broadcast !== undefined) input.broadcast = broadcast;
 	if (wakeRelay !== undefined) input.wakeRelay = wakeRelay;
 	if (progress !== undefined) input.progress = progress;
+	const delivery = optionalDelivery(args.delivery, "delivery");
+	if (delivery !== undefined) input.delivery = delivery;
 	return input;
 }
 

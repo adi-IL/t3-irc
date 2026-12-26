@@ -4,14 +4,15 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { parseBrokerConfig } from "../src/config.ts";
 import { createMcpServer } from "../src/mcp.ts";
+import type { DeliveryMode } from "../src/router.ts";
 import { buildBroker, type BrokerT3Client } from "../src/server.ts";
 import type { T3ThreadSummary } from "../src/t3client.ts";
 
 class FakeT3Client implements BrokerT3Client {
-	readonly sends: { threadId: string; body: string }[] = [];
+	readonly sends: { threadId: string; body: string; mode?: DeliveryMode }[] = [];
 
-	async sendToThread(threadId: string, body: string): Promise<void> {
-		this.sends.push({ threadId, body });
+	async sendToThread(threadId: string, body: string, mode?: DeliveryMode): Promise<void> {
+		this.sends.push({ threadId, body, mode });
 	}
 	async verify(_threadId: string): Promise<boolean> {
 		return true;
@@ -64,6 +65,12 @@ test("MCP server lists exactly the five broker tools", async t => {
 		tools.map(tool => tool.name).sort(),
 		["irc_history", "irc_join", "irc_roster", "irc_send", "irc_wait"],
 	);
+	const send = tools.find(tool => tool.name === "irc_send");
+	assert.deepEqual(
+		(send?.inputSchema as { properties: { delivery: { enum: string[] } } }).properties.delivery.enum,
+		["steer", "queue"],
+	);
+	assert.match(send?.description ?? "", /steer is the default/);
 });
 
 test("MCP round trip registers both agents, sends, and resolves a held wait", async t => {
@@ -98,7 +105,7 @@ test("MCP round trip registers both agents, sends, and resolves a held wait", as
 		},
 	});
 	assert.deepEqual(JSON.parse(textOf(send)), [{ to: "bob", state: "injected" }]);
-	assert.deepEqual(fake.sends, [{ threadId: "thread-bob", body: "alice: hello bob" }]);
+	assert.deepEqual(fake.sends, [{ threadId: "thread-bob", body: "alice: hello bob", mode: "steer" }]);
 
 	const wait = await pending;
 	assert.equal(wait.isError, undefined);
@@ -125,4 +132,34 @@ test("MCP tool errors return isError true with the message", async t => {
 	const bad = await client.callTool({ name: "irc_send", arguments: { from: "alice" } });
 	assert.equal(bad.isError, true);
 	assert.match(textOf(bad), /target must be an object/);
+
+	const badDelivery = await client.callTool({
+		name: "irc_send",
+		arguments: {
+			from: "alice",
+			target: { kind: "agent", id: "bob" },
+			text: "hello",
+			delivery: "auto",
+		},
+	});
+	assert.equal(badDelivery.isError, true);
+	assert.match(textOf(badDelivery), /delivery must be "steer" or "queue"/);
+});
+
+test("MCP irc_send with delivery queue passes queue to the T3 client", async t => {
+	const { fake, client } = await setup(t);
+	await client.callTool({ name: "irc_join", arguments: agent("alice") });
+	await client.callTool({ name: "irc_join", arguments: agent("bob") });
+
+	const send = await client.callTool({
+		name: "irc_send",
+		arguments: {
+			from: "alice",
+			target: { kind: "agent", id: "bob" },
+			text: "queued note",
+			delivery: "queue",
+		},
+	});
+	assert.deepEqual(JSON.parse(textOf(send)), [{ to: "bob", state: "injected" }]);
+	assert.deepEqual(fake.sends, [{ threadId: "thread-bob", body: "alice: queued note", mode: "queue" }]);
 });
