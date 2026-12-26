@@ -72,7 +72,7 @@ const TOOLS = [
 	},
 	{
 		name: "irc_roster",
-		description: "List registered agents or the members of one room.",
+		description: "List joined agents or the joined members of one room.",
 		inputSchema: {
 			type: "object",
 			properties: { room: { type: "string" } },
