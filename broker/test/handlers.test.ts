@@ -22,6 +22,7 @@ function agent(id: string, overrides: Partial<AgentRegistration> = {}): AgentReg
 		projectId: "proj-1",
 		worktreePath: null,
 		coordinator: false,
+		joined: true,
 		room: "ops",
 		...overrides,
 	};
@@ -60,7 +61,7 @@ test("irc_join verifies the thread, registers the agent, and returns the registr
 
 	const joined = await handlers.join(erin);
 
-	assert.deepEqual(joined, { ok: true, registration: erin });
+	assert.deepEqual(joined, { ok: true, registration: { ...erin, joined: true } });
 	assert.deepEqual(handlers.roster().find(entry => entry.id === "erin"), erin);
 	assert.deepEqual(handlers.roster({ room: "ops" }).find(entry => entry.id === "erin"), erin);
 	assert.equal(verifier.verified, true);

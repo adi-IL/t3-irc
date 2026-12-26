@@ -49,6 +49,7 @@ function agent(id: string, overrides: Partial<AgentRegistration> = {}): AgentReg
 		projectId: "proj-1",
 		worktreePath: null,
 		coordinator: false,
+		joined: true,
 		room: "ops",
 		...overrides,
 	};
@@ -84,8 +85,9 @@ test("buildBroker wires store, registry, waiters, t3, router, and handlers", asy
 	assert.ok(broker.router);
 	assert.ok(broker.store);
 	assert.ok(broker.waiters);
-	assert.equal(broker.handlers.roster().length, 1);
 	assert.equal(broker.registry.lookup("thread-alice")?.provider, "unknown");
+	assert.equal(broker.registry.lookup("thread-alice")?.joined, false);
+	assert.deepEqual(broker.handlers.roster(), []);
 	assert.equal(fake.listCalls, 1);
 
 	const joined = await broker.handlers.join(agent("alice"));
@@ -97,6 +99,28 @@ test("buildBroker wires store, registry, waiters, t3, router, and handlers", asy
 	});
 	assert.deepEqual(receipts, [{ to: "alice", state: "injected" }]);
 	assert.equal(fake.sends.length, 1);
+});
+
+test("seeded rows stay unjoined and room and roster exclude unjoined rows", async t => {
+	const fake = new FakeT3Client();
+	fake.threads = [{ threadId: "thread-seed", projectId: "p1", status: "idle", worktreePath: null, title: "Seed" }];
+	const broker = await buildBroker(config(), { t3: fake });
+	t.after(() => broker.store.close());
+
+	assert.equal(broker.registry.lookup("thread-seed")?.joined, false);
+	assert.deepEqual(broker.handlers.roster(), []);
+	broker.registry.register({
+		id: "seed-room",
+		threadId: "thread-room",
+		provider: "unknown",
+		projectId: "p1",
+		worktreePath: null,
+		coordinator: false,
+		joined: false,
+		room: "ops",
+	});
+	assert.deepEqual(broker.registry.lookupRoom("ops"), []);
+	assert.deepEqual(broker.handlers.roster({ room: "ops" }), []);
 });
 
 test("buildBroker logs a failed registry refresh and continues with an empty registry", async t => {

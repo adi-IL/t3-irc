@@ -35,8 +35,10 @@ export type HistoryInput =
 	| { kind: "agent"; agent: string; limit?: number; directOnly?: boolean }
 	| { kind: "pair"; first: string; second: string; limit?: number; directOnly?: boolean };
 
+export type JoinInput = Omit<AgentRegistration, "joined">;
+
 export interface BrokerHandlers {
-	join(input: AgentRegistration): Promise<JoinResult>;
+	join(input: JoinInput): Promise<JoinResult>;
 	send(input: SendInput): Promise<IrcReceipt[]>;
 	wait(input: WaitInput): WaitResult;
 	waitHeld(input: WaitInput): Promise<WaitResult>;
@@ -71,7 +73,7 @@ export function createHandlers(services: BrokerServices): BrokerHandlers {
 		async join(input) {
 			const confirmed = await t3.verify(input.threadId);
 			if (!confirmed) return { ok: false, error: `T3 could not confirm thread "${input.threadId}".` };
-			return { ok: true, registration: registry.register(input) };
+			return { ok: true, registration: registry.register({ ...input, joined: true }) };
 		},
 
 		send(input) {
@@ -109,7 +111,7 @@ export function createHandlers(services: BrokerServices): BrokerHandlers {
 		},
 
 		roster(input) {
-			return input?.room ? registry.lookupRoom(input.room) : registry.list();
+			return input?.room ? registry.lookupRoom(input.room) : registry.listJoined();
 		},
 
 		history(input) {

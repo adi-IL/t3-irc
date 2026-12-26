@@ -334,6 +334,7 @@ export async function refreshRegistryFromT3(
 			projectId: thread.projectId ?? existing?.projectId ?? "",
 			worktreePath: thread.worktreePath ?? existing?.worktreePath ?? null,
 			coordinator: existing?.coordinator ?? false,
+			joined: existing?.joined ?? false,
 			...(existing?.room ? { room: existing.room } : {}),
 		};
 		registry.register(record);

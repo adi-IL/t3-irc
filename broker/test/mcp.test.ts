@@ -78,7 +78,7 @@ test("MCP round trip registers both agents, sends, and resolves a held wait", as
 
 	const joinAlice = await client.callTool({ name: "irc_join", arguments: agent("alice", true) });
 	assert.equal(joinAlice.isError, undefined);
-	assert.deepEqual(JSON.parse(textOf(joinAlice)), { ok: true, registration: agent("alice", true) });
+	assert.deepEqual(JSON.parse(textOf(joinAlice)), { ok: true, registration: { ...agent("alice", true), joined: true } });
 
 	const joinBob = await client.callTool({ name: "irc_join", arguments: agent("bob") });
 	assert.equal(joinBob.isError, undefined);
@@ -120,6 +120,33 @@ test("MCP round trip registers both agents, sends, and resolves a held wait", as
 		arguments: { kind: "pair", first: "alice", second: "bob" },
 	});
 	assert.equal(JSON.parse(textOf(history)).length, 1);
+});
+
+test("MCP rejects caller-supplied joined and lists joined agents only in roster", async t => {
+	const { broker, client } = await setup(t);
+	await client.callTool({ name: "irc_join", arguments: agent("alice") });
+	broker.registry.register({
+		id: "seed",
+		threadId: "thread-seed",
+		provider: "unknown",
+		projectId: "p1",
+		worktreePath: null,
+		coordinator: false,
+		joined: false,
+		room: "seed-only",
+	});
+
+	const rejected = await client.callTool({ name: "irc_join", arguments: { ...agent("bob"), joined: true } });
+	assert.equal(rejected.isError, true);
+	assert.match(textOf(rejected), /joined must not be supplied by the caller/);
+
+	const roster = await client.callTool({ name: "irc_roster", arguments: {} });
+	assert.deepEqual(
+		JSON.parse(textOf(roster)).map((entry: { id: string }) => entry.id),
+		["alice"],
+	);
+	const roomRoster = await client.callTool({ name: "irc_roster", arguments: { room: "seed-only" } });
+	assert.deepEqual(JSON.parse(textOf(roomRoster)), []);
 });
 
 test("MCP tool errors return isError true with the message", async t => {

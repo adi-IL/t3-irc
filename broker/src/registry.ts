@@ -5,6 +5,7 @@ export interface AgentRegistration {
 	projectId: string;
 	worktreePath: string | null;
 	coordinator: boolean;
+	joined: boolean;
 	room?: string;
 }
 
@@ -21,10 +22,14 @@ export class Registry {
 	}
 
 	lookupRoom(room: string): AgentRegistration[] {
-		return [...this.#byId.values()].filter(agent => agent.room === room);
+		return [...this.#byId.values()].filter(agent => agent.joined && agent.room === room);
 	}
 
 	list(): AgentRegistration[] {
 		return [...this.#byId.values()];
+	}
+
+	listJoined(): AgentRegistration[] {
+		return [...this.#byId.values()].filter(agent => agent.joined);
 	}
 }

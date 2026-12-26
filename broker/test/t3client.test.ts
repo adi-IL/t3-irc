@@ -223,6 +223,7 @@ test("refreshRegistryFromT3 merges live threads and preserves broker owned field
 		projectId: "old-project",
 		worktreePath: null,
 		coordinator: true,
+		joined: true,
 		room: "ops",
 	};
 	registry.register(alice);
@@ -250,7 +251,9 @@ test("refreshRegistryFromT3 merges live threads and preserves broker owned field
 		projectId: "live-project",
 		worktreePath: null,
 		coordinator: false,
+		joined: false,
 	});
+	assert.deepEqual(registry.listJoined(), [registry.lookup("alice")]);
 });
 
 test("steer mode reaches t3_thread_send and succeeds", async t => {

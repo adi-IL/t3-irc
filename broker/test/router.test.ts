@@ -22,6 +22,7 @@ function agent(id: string, overrides: Partial<AgentRegistration> = {}): AgentReg
 		projectId: "proj-1",
 		worktreePath: null,
 		coordinator: false,
+		joined: true,
 		room: "ops",
 		...overrides,
 	};

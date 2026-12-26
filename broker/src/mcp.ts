@@ -1,7 +1,6 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import type { BrokerHandlers, HistoryInput, WaitInput } from "./handlers.ts";
-import type { AgentRegistration } from "./registry.ts";
+import type { BrokerHandlers, HistoryInput, JoinInput, WaitInput } from "./handlers.ts";
 import type { SendInput } from "./router.ts";
 
 const TOOLS = [
@@ -130,7 +129,8 @@ function optionalNumber(value: unknown, name: string): number | undefined {
 	return value;
 }
 
-function parseJoin(args: Record<string, unknown>): AgentRegistration {
+function parseJoin(args: Record<string, unknown>): JoinInput {
+	if (args.joined !== undefined) throw new Error("joined must not be supplied by the caller");
 	const worktreePath = args.worktreePath;
 	if (worktreePath !== null && typeof worktreePath !== "string") {
 		throw new Error("worktreePath must be a string or null");
